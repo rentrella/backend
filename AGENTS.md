@@ -5,6 +5,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 ## 작업 규칙
 
 - 모든 설명은 한국어로
+- 코드 변경은 `develop` 브랜치에 먼저 반영하고 테스트한 뒤 `main`에 병합할 것
 - push는 절대 하지 않을 것
 
 ## Project Overview
