@@ -4,6 +4,7 @@ import com.example.rentrella.auth.security.JwtTokenProvider;
 import com.example.rentrella.device.dto.CompleteCommandResponse;
 import com.example.rentrella.device.dto.PollResponse;
 import com.example.rentrella.device.service.DeviceService;
+import com.example.rentrella.device.service.DeviceApiKey;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -29,13 +30,16 @@ class DeviceControllerTest {
     private DeviceService deviceService;
 
     @MockitoBean
+    private DeviceApiKey deviceApiKey;
+
+    @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
 
     @Test
     void 대기중인_명령이_있으면_hasCommand_true를_반환한다() throws Exception {
-        given(deviceService.pollLatestCommand(1L)).willReturn(new PollResponse(true, 102L));
+        given(deviceService.pollLatestCommand(1L)).willReturn(new PollResponse(true, 102L, "RENT"));
 
-        mockMvc.perform(get("/api/commands/latest").param("deviceId", "1"))
+        mockMvc.perform(get("/api/commands/latest").param("deviceId", "1").header("X-Device-Key", "test-device-key"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"hasCommand\":true,\"commandId\":102}"));
     }
@@ -44,7 +48,7 @@ class DeviceControllerTest {
     void 대기중인_명령이_없으면_hasCommand_false를_반환한다() throws Exception {
         given(deviceService.pollLatestCommand(2L)).willReturn(PollResponse.none());
 
-        mockMvc.perform(get("/api/commands/latest").param("deviceId", "2"))
+        mockMvc.perform(get("/api/commands/latest").param("deviceId", "2").header("X-Device-Key", "test-device-key"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"hasCommand\":false,\"commandId\":null}"));
     }
@@ -54,6 +58,7 @@ class DeviceControllerTest {
         given(deviceService.completeCommand(102L)).willReturn(CompleteCommandResponse.success());
 
         mockMvc.perform(post("/api/commands/102/complete")
+                        .header("X-Device-Key", "test-device-key")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"done\"}"))
                 .andExpect(status().isOk())

@@ -38,7 +38,7 @@ class DeviceServiceTest {
 
         PollResponse response = deviceService.pollLatestCommand(1L);
 
-        assertThat(response).isEqualTo(new PollResponse(true, 102L));
+        assertThat(response).isEqualTo(new PollResponse(true, 102L, "RENT"));
     }
 
     @Test

@@ -58,6 +58,9 @@ public class User {
     @Column(name = "has_borrowed_umbrella", nullable = false)
     private boolean hasBorrowedUmbrella;
 
+    @Column(name = "notification_enabled", nullable = false)
+    private boolean notificationEnabled = true;
+
     @Builder
     private User(String email, String password, String name, String studentNumber, String dataGsmId, UserRole role) {
         this.email = email;
@@ -75,6 +78,18 @@ public class User {
 
     public void changeEndBanned(LocalDate endBanned) {
         this.endBanned = endBanned;
+    }
+
+    public void borrowUmbrella() {
+        this.hasBorrowedUmbrella = true;
+    }
+
+    public void returnUmbrella() {
+        this.hasBorrowedUmbrella = false;
+    }
+
+    public void setNotificationsEnabled(boolean enabled) {
+        this.notificationEnabled = enabled;
     }
 
     public static User newDataGsmStudent() {

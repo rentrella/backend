@@ -23,6 +23,7 @@ public class Umbrella {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, unique = true)
     private Long deviceId;
 
     @Enumerated(EnumType.STRING)
@@ -41,5 +42,17 @@ public class Umbrella {
 
     public void rent() {
         this.status = UmbrellaStatus.RENTED;
+    }
+
+    public void makeAvailable() {
+        this.status = UmbrellaStatus.AVAILABLE;
+    }
+
+    public void lock() {
+        this.status = UmbrellaStatus.LOCKED;
+    }
+
+    public void unlock() {
+        if (this.status == UmbrellaStatus.LOCKED) this.status = UmbrellaStatus.AVAILABLE;
     }
 }
