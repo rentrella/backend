@@ -26,6 +26,9 @@ public class DeviceCommand {
     private Long deviceId;
 
     @Enumerated(EnumType.STRING)
+    private CommandType type;
+
+    @Enumerated(EnumType.STRING)
     private CommandStatus status;
 
     @Column(insertable = false, updatable = false)
@@ -35,7 +38,12 @@ public class DeviceCommand {
     private LocalDateTime updatedAt;
 
     public DeviceCommand(Long deviceId, CommandStatus status) {
+        this(deviceId, CommandType.RENT, status);
+    }
+
+    public DeviceCommand(Long deviceId, CommandType type, CommandStatus status) {
         this.deviceId = deviceId;
+        this.type = type;
         this.status = status;
     }
 

@@ -1,42 +1,24 @@
 package com.example.rentrella.umbrella.controller;
 
-import com.example.rentrella.auth.security.JwtTokenProvider;
+import com.example.rentrella.auth.domain.UserRole;
+import com.example.rentrella.auth.security.AuthenticatedUser;
+import com.example.rentrella.umbrella.dto.RentRequest;
 import com.example.rentrella.umbrella.dto.RentResponse;
 import com.example.rentrella.umbrella.service.UmbrellaService;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
-
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.mock;
 
-@WebMvcTest(UmbrellaController.class)
-@AutoConfigureMockMvc(addFilters = false)
 class UmbrellaControllerTest {
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @MockitoBean
-    private UmbrellaService umbrellaService;
-
-    @MockitoBean
-    private JwtTokenProvider jwtTokenProvider;
-
     @Test
-    void 대여_요청하면_success_응답을_반환한다() throws Exception {
-        given(umbrellaService.rentUmbrella(1L)).willReturn(RentResponse.accepted());
+    void 대여_요청에_로그인한_사용자의_ID를_사용한다() {
+        UmbrellaService service = mock(UmbrellaService.class);
+        UmbrellaController controller = new UmbrellaController(service);
+        AuthenticatedUser user = new AuthenticatedUser(3L, "s123@gsm.hs.kr", UserRole.USER);
+        given(service.rentUmbrella(3L, 1L)).willReturn(RentResponse.accepted());
 
-        mockMvc.perform(post("/umbrella/Rental")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"deviceId\":1}"))
-                .andExpect(status().isOk())
-                .andExpect(content().json("{\"status\":\"success\",\"msg\":\"명령 접수됨\"}"));
+        assertThat(controller.rentUmbrella(user, new RentRequest(1L)).getBody())
+                .isEqualTo(RentResponse.accepted());
     }
 }

@@ -1,19 +1,21 @@
 package com.example.rentrella.inquiry;
 
+import com.example.rentrella.auth.security.AuthenticatedUser;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-import java.util.Map;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/inquiry")
+@RequiredArgsConstructor
 public class InquiryController {
+    private final InquiryService service;
 
     @PostMapping
-    public ResponseEntity<?> createInquiry(@RequestBody Map<String, Object> request) {
-        throw new UnsupportedOperationException();
+    public ResponseEntity<?> createInquiry(@AuthenticationPrincipal AuthenticatedUser user,
+                                           @Valid @RequestBody InquiryRequest request) {
+        return ResponseEntity.ok(service.create(user.id(), request));
     }
 }

@@ -29,4 +29,12 @@ public class Device {
     public void borrow() {
         this.isBorrowed = true;
     }
+
+    public void setLocked(boolean locked) {
+        this.isLocked = locked;
+    }
+
+    public void returnUmbrella() {
+        this.isBorrowed = false;
+    }
 }

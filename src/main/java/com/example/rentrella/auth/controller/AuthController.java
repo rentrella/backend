@@ -60,6 +60,6 @@ public class AuthController {
     @PostMapping("/password/reset")
     public ResponseEntity<Void> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
         authService.resetPassword(request);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.accepted().build();
     }
 }

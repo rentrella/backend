@@ -114,6 +114,9 @@ public class AuthService {
 
     @Transactional
     public void sendSignupCode(EmailCodeRequest request) {
+        if (!request.email().matches("s[0-9]+@gsm\\.hs\\.kr")) {
+            throw new AuthException(HttpStatus.BAD_REQUEST, "School email is required.");
+        }
         if (userRepository.findByEmail(request.email())
                 .map(User::getPassword)
                 .filter(StringUtils::hasText)
