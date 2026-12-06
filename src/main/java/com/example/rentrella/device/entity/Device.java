@@ -34,6 +34,10 @@ public class Device {
         this.isLocked = locked;
     }
 
+    public void lock() {
+        this.isLocked = true;
+    }
+
     public void returnUmbrella() {
         this.isBorrowed = false;
     }

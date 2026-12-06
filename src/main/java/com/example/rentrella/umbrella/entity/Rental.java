@@ -22,13 +22,21 @@ public class Rental {
     private LocalDateTime returnedAt;
 
     public Rental(User user, Umbrella umbrella) {
+        this(user, umbrella, LocalDateTime.now());
+    }
+
+    public Rental(User user, Umbrella umbrella, LocalDateTime rentedAt) {
         this.user = user;
         this.umbrella = umbrella;
-        this.rentedAt = LocalDateTime.now();
+        this.rentedAt = rentedAt;
     }
 
     public void complete() {
+        completeAt(LocalDateTime.now());
+    }
+
+    public void completeAt(LocalDateTime time) {
         if (returnedAt != null) throw new IllegalStateException("이미 반납된 대여입니다.");
-        returnedAt = LocalDateTime.now();
+        returnedAt = time;
     }
 }

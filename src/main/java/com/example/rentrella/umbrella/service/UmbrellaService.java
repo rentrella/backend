@@ -6,11 +6,15 @@ import com.example.rentrella.device.entity.CommandStatus;
 import com.example.rentrella.device.entity.CommandType;
 import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
+import com.example.rentrella.device.repository.DeviceRepository;
 import com.example.rentrella.umbrella.dto.RentResponse;
 import com.example.rentrella.umbrella.entity.Rental;
+import com.example.rentrella.umbrella.entity.RentalLog;
+import com.example.rentrella.umbrella.entity.RentalStatus;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.example.rentrella.umbrella.repository.RentalRepository;
+import com.example.rentrella.umbrella.repository.RentalLogRepository;
 import com.example.rentrella.umbrella.repository.UmbrellaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,6 +29,8 @@ public class UmbrellaService {
     private final RentalRepository rentalRepository;
     private final UserRepository userRepository;
     private final DeviceCommandRepository deviceCommandRepository;
+    private final DeviceRepository deviceRepository;
+    private final RentalLogRepository rentalLogRepository;
 
     @Transactional(readOnly = true)
     public Map<String, Object> available() {
@@ -50,8 +56,14 @@ public class UmbrellaService {
             throw new IllegalStateException("대여할 수 없는 칸입니다.");
         }
         umbrella.rent();
+        deviceRepository.findById(deviceId).ifPresent(device -> {
+            if (!device.isAvailable()) throw new IllegalStateException("기기에서 대여할 수 없는 칸입니다.");
+            device.borrow();
+        });
         user.borrowUmbrella();
         rentalRepository.save(new Rental(user, umbrella));
+        rentalLogRepository.save(new RentalLog(userId, deviceId, RentalStatus.BORROW));
+        cancelPendingCommands(deviceId);
         deviceCommandRepository.save(new DeviceCommand(deviceId, CommandType.RENT, CommandStatus.PENDING));
         return RentResponse.accepted();
     }
@@ -68,8 +80,14 @@ public class UmbrellaService {
         Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
         rental.complete();
-        umbrella.makeAvailable();
+        boolean deviceLocked = deviceRepository.findById(deviceId).map(device -> {
+            device.returnUmbrella();
+            return device.isLocked();
+        }).orElse(false);
+        if (deviceLocked) umbrella.lock(); else umbrella.makeAvailable();
         user.returnUmbrella();
+        rentalLogRepository.save(new RentalLog(userId, deviceId, RentalStatus.RETURN));
+        cancelPendingCommands(deviceId);
         deviceCommandRepository.save(new DeviceCommand(deviceId, CommandType.RETURN, CommandStatus.PENDING));
         return RentResponse.accepted();
     }
@@ -84,5 +102,11 @@ public class UmbrellaService {
                     result.put("deviceId", null);
                     return result;
                 });
+    }
+
+    private void cancelPendingCommands(Long deviceId) {
+        List<DeviceCommand> pending = deviceCommandRepository.findAllByDeviceIdAndStatus(deviceId, CommandStatus.PENDING);
+        pending.forEach(DeviceCommand::cancel);
+        deviceCommandRepository.saveAll(pending);
     }
 }
