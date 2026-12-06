@@ -1,7 +1,7 @@
 package com.example.rentrella.device.service;
 
-import com.example.rentrella.device.dto.response.CompleteCommandResponse;
-import com.example.rentrella.device.dto.response.PollResponse;
+import com.example.rentrella.device.dto.CompleteCommandResponse;
+import com.example.rentrella.device.dto.PollResponse;
 import com.example.rentrella.device.entity.CommandStatus;
 import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
@@ -38,7 +38,7 @@ class DeviceServiceTest {
 
         PollResponse response = deviceService.pollLatestCommand(1L);
 
-        assertThat(response).isEqualTo(new PollResponse(true, 102L));
+        assertThat(response).isEqualTo(new PollResponse(true, 102L, "RENT"));
     }
 
     @Test

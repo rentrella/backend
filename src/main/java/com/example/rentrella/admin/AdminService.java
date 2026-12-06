@@ -1,0 +1,103 @@
+package com.example.rentrella.admin;
+
+import com.example.rentrella.alarm.NotificationService;
+import com.example.rentrella.auth.domain.User;
+import com.example.rentrella.auth.repository.UserRepository;
+import com.example.rentrella.device.entity.CommandStatus;
+import com.example.rentrella.device.entity.CommandType;
+import com.example.rentrella.device.entity.DeviceCommand;
+import com.example.rentrella.device.repository.DeviceCommandRepository;
+import com.example.rentrella.device.repository.DeviceRepository;
+import com.example.rentrella.admin.dto.response.RentalLogResponse;
+import com.example.rentrella.inquiry.InquiryService;
+import com.example.rentrella.umbrella.entity.Umbrella;
+import com.example.rentrella.umbrella.entity.UmbrellaStatus;
+import com.example.rentrella.umbrella.repository.RentalRepository;
+import com.example.rentrella.umbrella.repository.RentalLogRepository;
+import com.example.rentrella.umbrella.repository.UmbrellaRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+@Service
+@RequiredArgsConstructor
+public class AdminService {
+    private final InquiryService inquiries;
+    private final RentalRepository rentals;
+    private final UmbrellaRepository umbrellas;
+    private final UserRepository users;
+    private final DeviceCommandRepository commands;
+    private final NotificationService notifications;
+    private final DeviceRepository devices;
+    private final RentalLogRepository legacyLogs;
+
+    public List<Map<String, Object>> inquiries() { return inquiries.visible(); }
+    public void completeInquiry(Long id) { inquiries.complete(id); }
+
+    @Transactional(readOnly = true)
+    public List<RentalLogResponse> rentalEvents() {
+        return legacyLogs.findAllByOrderByLogIdDesc().stream().map(RentalLogResponse::of).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> rentalLogs() {
+        return rentals.findAllByOrderByRentedAtDesc().stream().map(r -> {
+            Map<String, Object> item = new java.util.HashMap<>();
+            item.put("id", r.getId());
+            item.put("userId", r.getUser().getId());
+            item.put("studentNumber", r.getUser().getStudentNumber());
+            item.put("deviceId", r.getUmbrella().getDeviceId());
+            item.put("rentedAt", r.getRentedAt());
+            item.put("returnedAt", r.getReturnedAt());
+            item.put("rentalMinutes", java.time.Duration.between(r.getRentedAt(),
+                    r.getReturnedAt() == null ? java.time.LocalDateTime.now() : r.getReturnedAt()).toMinutes());
+            return item;
+        }).toList();
+    }
+
+    @Transactional
+    public void lockUmbrella(Long deviceId, boolean locked) {
+        Umbrella umbrella = umbrellas.findByDeviceIdForUpdate(deviceId)
+                .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
+        if (locked && umbrella.getStatus() == UmbrellaStatus.RENTED) {
+            throw new IllegalStateException("대여 중인 칸은 잠글 수 없습니다.");
+        }
+        if (locked) umbrella.lock(); else umbrella.unlock();
+        devices.findById(deviceId).ifPresent(device -> device.setLocked(locked));
+    }
+
+    @Transactional
+    public void lockAll(boolean locked) {
+        for (Umbrella umbrella : umbrellas.findAllForUpdate()) {
+            if (locked && umbrella.getStatus() == UmbrellaStatus.AVAILABLE) umbrella.lock();
+            if (!locked) umbrella.unlock();
+            devices.findById(umbrella.getDeviceId()).ifPresent(device -> device.setLocked(locked));
+        }
+    }
+
+    @Transactional
+    public void lockUser(Long userId, LocalDate endBanned) {
+        User user = users.findByIdForUpdate(userId)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+        user.changeEndBanned(endBanned == null ? LocalDate.now().plusDays(7) : endBanned);
+    }
+
+    @Transactional
+    public void open(Long deviceId) {
+        umbrellas.findByDeviceId(deviceId)
+                .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
+        List<DeviceCommand> pending = commands.findAllByDeviceIdAndStatus(deviceId, CommandStatus.PENDING);
+        pending.forEach(DeviceCommand::cancel);
+        commands.saveAll(pending);
+        commands.save(new DeviceCommand(deviceId, CommandType.OPEN, CommandStatus.PENDING));
+    }
+
+    @Transactional
+    public void message(Long userId, String text) {
+        User user = users.findById(userId).orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+        notifications.create(user, "ADMIN_MESSAGE", text, "message:" + java.util.UUID.randomUUID());
+    }
+}
