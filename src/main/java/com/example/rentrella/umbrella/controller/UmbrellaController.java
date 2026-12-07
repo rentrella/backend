@@ -3,6 +3,8 @@ package com.example.rentrella.umbrella.controller;
 import com.example.rentrella.auth.security.AuthenticatedUser;
 import com.example.rentrella.umbrella.dto.RentRequest;
 import com.example.rentrella.umbrella.service.UmbrellaService;
+import com.example.rentrella.umbrella.service.LossReportService;
+import com.example.rentrella.umbrella.dto.LossReportRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -14,10 +16,27 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class UmbrellaController {
     private final UmbrellaService umbrellaService;
+    private final LossReportService lossReportService;
 
     @GetMapping
     public ResponseEntity<?> getAvailableUmbrellas() {
         return ResponseEntity.ok(umbrellaService.available());
+    }
+
+    @GetMapping("/slots")
+    public ResponseEntity<?> getSlotStatuses() {
+        return ResponseEntity.ok(umbrellaService.slots());
+    }
+
+    @PostMapping("/loss-reports")
+    public ResponseEntity<?> reportLoss(@AuthenticationPrincipal AuthenticatedUser user,
+                                        @Valid @RequestBody LossReportRequest request) {
+        return ResponseEntity.status(201).body(lossReportService.report(user.id(), request));
+    }
+
+    @GetMapping("/loss-reports/me")
+    public ResponseEntity<?> myLossReports(@AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(lossReportService.forUser(user.id()));
     }
 
     @PostMapping({"/Rental", "/rental"})

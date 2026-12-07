@@ -21,6 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDateTime;
+import com.example.rentrella.admin.dto.response.OverdueRentalResponse;
+import com.example.rentrella.umbrella.entity.Rental;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +39,37 @@ public class AdminService {
 
     public List<Map<String, Object>> inquiries() { return inquiries.visible(); }
     public void completeInquiry(Long id) { inquiries.complete(id); }
+
+    @Transactional(readOnly = true)
+    public List<OverdueRentalResponse> overdueRentals() {
+        LocalDateTime now = LocalDateTime.now();
+        return rentals.findByReturnedAtIsNullAndRentedAtBefore(now.minusWeeks(1)).stream()
+                .map(rental -> OverdueRentalResponse.of(rental, now))
+                .toList();
+    }
+
+    @Transactional
+    public void remindOverdue(Long rentalId) {
+        Rental rental = activeOverdue(rentalId);
+        notifications.create(rental.getUser(), "OVERDUE", "우산 반납 기한이 지났습니다. 반납해 주세요.",
+                "overdue-manual:" + rentalId + ":" + java.util.UUID.randomUUID());
+    }
+
+    @Transactional
+    public OverdueRentalResponse reviewOverdue(Long rentalId, String note) {
+        Rental rental = activeOverdue(rentalId);
+        rental.reviewOverdue(note);
+        return OverdueRentalResponse.of(rental, LocalDateTime.now());
+    }
+
+    private Rental activeOverdue(Long rentalId) {
+        Rental rental = rentals.findByIdForUpdate(rentalId)
+                .orElseThrow(() -> new IllegalArgumentException("대여 내역을 찾을 수 없습니다."));
+        if (rental.getReturnedAt() != null || !rental.getRentedAt().isBefore(LocalDateTime.now().minusWeeks(1))) {
+            throw new IllegalStateException("현재 연체 중인 대여가 아닙니다.");
+        }
+        return rental;
+    }
 
     @Transactional(readOnly = true)
     public List<RentalLogResponse> rentalEvents() {
