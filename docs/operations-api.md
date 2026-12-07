@@ -1,0 +1,29 @@
+# 우산 운영 API
+
+이 문서는 기존 대여 API에 추가된 칸별 상태, 연체 관리, 분실 신고, 푸시 알림 API를 설명합니다. 사용자 API는 JWT가 필요하며 `/admin/**`는 관리자 권한이 필요합니다.
+
+## 칸별 상태
+
+- `GET /umbrella/slots`: 모든 칸의 `deviceId`와 `status`(`AVAILABLE`, `RENTED`, `LOCKED`)를 반환합니다. 이 값은 서버 DB의 현재 상태이며 기기의 실물 상태를 실시간으로 확인한 값은 아닙니다.
+
+## 연체 관리
+
+- `GET /admin/rentals/overdue`: 반납되지 않고 대여 후 7일이 지난 건의 대여 ID, 사용자 ID, 학번, 칸 ID, 대여 시각, 연체 시작 시각, 연체 분, 관리자 확인 시각·메모를 반환합니다.
+- `POST /admin/rentals/{rentalId}/remind`: 해당 대여가 현재 연체 중이면 사용자에게 알림을 새로 생성합니다. 푸시가 설정되고 토큰이 등록돼 있으면 푸시도 발송합니다. 반납 처리나 이용 제한은 자동으로 수행하지 않습니다.
+- `PATCH /admin/rentals/{rentalId}/overdue`: `{ "note": "연락 완료" }`로 관리자의 연체 확인 시각과 처리 메모를 기록합니다. 대여가 끝난 것으로 표시하지 않습니다.
+
+## 분실 신고
+
+- `POST /umbrella/loss-reports`: `{ "rentalId": 1, "description": "분실 경위" }`로 본인의 진행 중인 대여를 신고합니다. 처리 중인 신고가 이미 있으면 거절합니다.
+- `GET /umbrella/loss-reports/me`: 본인의 신고와 처리 상태를 조회합니다.
+- `GET /admin/umbrella/loss-reports`: 관리자가 전체 신고를 조회합니다.
+- `PATCH /admin/umbrella/loss-reports/{id}`: `{ "status": "IN_PROGRESS", "note": "확인 중" }` 또는 `{ "status": "RESOLVED", "note": "처리 내용" }`으로 상태를 변경합니다. 종결할 때는 사유가 필요합니다. 신고 처리 상태 변경은 대여를 반납 처리하지 않습니다.
+
+## 푸시 알림
+
+- `POST /alarm/push-tokens`: `{ "token": "FCM registration token" }`으로 로그인한 사용자의 푸시 토큰을 등록합니다.
+- `DELETE /alarm/push-tokens`: 같은 요청 본문으로 토큰 등록을 해제합니다.
+- 기존 알림 기록이 생성되면 등록된 토큰마다 발송 작업을 생성합니다. Firebase Cloud Messaging을 설정한 경우 기본 10초 주기로 발송을 시도하고, 실패하면 최대 5회까지 재시도합니다. 토큰을 해제하거나 다른 사용자에게 옮긴 경우 이전 사용자의 대기 작업은 발송하지 않습니다.
+- `PUSH_ENABLED=true`와 `FIREBASE_CREDENTIALS_FILE`(비공개 Firebase 서비스 계정 JSON 경로)을 설정하거나 Google Application Default Credentials를 제공합니다. 설정하지 않으면 기존 앱 내 알림은 계속 저장되지만 푸시는 발송되지 않습니다. 서비스 계정 파일을 Git에 추가하지 마세요.
+
+푸시 토큰은 앱에서 발급받아 등록해야 합니다. 이 저장소에는 앱 코드가 없습니다.

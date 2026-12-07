@@ -20,6 +20,9 @@ public class Rental {
     @Column(nullable = false)
     private LocalDateTime rentedAt;
     private LocalDateTime returnedAt;
+    private LocalDateTime overdueReviewedAt;
+    @Column(length = 1000)
+    private String overdueNote;
 
     public Rental(User user, Umbrella umbrella) {
         this(user, umbrella, LocalDateTime.now());
@@ -38,5 +41,10 @@ public class Rental {
     public void completeAt(LocalDateTime time) {
         if (returnedAt != null) throw new IllegalStateException("이미 반납된 대여입니다.");
         returnedAt = time;
+    }
+
+    public void reviewOverdue(String note) {
+        this.overdueReviewedAt = LocalDateTime.now();
+        this.overdueNote = note.trim();
     }
 }

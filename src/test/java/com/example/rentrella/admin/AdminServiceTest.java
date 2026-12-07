@@ -2,12 +2,15 @@ package com.example.rentrella.admin;
 
 import com.example.rentrella.auth.domain.User;
 import com.example.rentrella.auth.repository.UserRepository;
+import com.example.rentrella.alarm.NotificationService;
 import com.example.rentrella.device.entity.CommandStatus;
 import com.example.rentrella.device.entity.CommandType;
 import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
+import com.example.rentrella.umbrella.entity.Rental;
+import com.example.rentrella.umbrella.repository.RentalRepository;
 import com.example.rentrella.umbrella.repository.UmbrellaRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,9 +18,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
@@ -26,6 +31,8 @@ class AdminServiceTest {
     @Mock UserRepository users;
     @Mock UmbrellaRepository umbrellas;
     @Mock DeviceCommandRepository commands;
+    @Mock RentalRepository rentals;
+    @Mock NotificationService notifications;
     @InjectMocks AdminService service;
 
     @Test
@@ -51,5 +58,46 @@ class AdminServiceTest {
         org.mockito.ArgumentCaptor<DeviceCommand> captor = org.mockito.ArgumentCaptor.forClass(DeviceCommand.class);
         verify(commands).save(captor.capture());
         assertThat(captor.getValue().getType()).isEqualTo(CommandType.OPEN);
+    }
+
+    @Test
+    void 연체_목록은_진행중인_7일_초과_대여만_반환한다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 3L);
+        Rental rental = new Rental(user, new Umbrella(1L, UmbrellaStatus.RENTED), LocalDateTime.now().minusDays(8));
+        org.springframework.test.util.ReflectionTestUtils.setField(rental, "id", 5L);
+        given(rentals.findByReturnedAtIsNullAndRentedAtBefore(org.mockito.ArgumentMatchers.any()))
+                .willReturn(List.of(rental));
+
+        var result = service.overdueRentals();
+
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().rentalId()).isEqualTo(5L);
+        assertThat(result.getFirst().overdueMinutes()).isGreaterThan(0);
+    }
+
+    @Test
+    void 연체가_아닌_대여에는_재알림을_보내지_않는다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        Rental rental = new Rental(user, new Umbrella(1L, UmbrellaStatus.RENTED));
+        given(rentals.findByIdForUpdate(5L)).willReturn(Optional.of(rental));
+
+        assertThatThrownBy(() -> service.remindOverdue(5L)).isInstanceOf(IllegalStateException.class);
+        org.mockito.Mockito.verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void 관리자는_연체_대여의_확인_메모를_남길_수_있다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 3L);
+        Rental rental = new Rental(user, new Umbrella(1L, UmbrellaStatus.RENTED), LocalDateTime.now().minusDays(8));
+        org.springframework.test.util.ReflectionTestUtils.setField(rental, "id", 5L);
+        given(rentals.findByIdForUpdate(5L)).willReturn(Optional.of(rental));
+
+        var result = service.reviewOverdue(5L, "연락 완료");
+
+        assertThat(result.reviewNote()).isEqualTo("연락 완료");
+        assertThat(result.reviewedAt()).isNotNull();
+        assertThat(rental.getReturnedAt()).isNull();
     }
 }

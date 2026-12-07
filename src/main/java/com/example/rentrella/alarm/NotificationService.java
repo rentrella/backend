@@ -6,6 +6,7 @@ import com.example.rentrella.umbrella.repository.RentalRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import com.example.rentrella.auth.security.Sha256Hash;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,11 +17,18 @@ import java.util.Map;
 public class NotificationService {
     private final NotificationRepository notifications;
     private final RentalRepository rentals;
+    private final PushTokenRepository pushTokens;
+    private final PushDeliveryRepository pushDeliveries;
 
     @Transactional
     public void create(User user, String type, String message, String eventKey) {
         if (!notifications.existsByEventKey(eventKey)) {
-            notifications.save(new Notification(user, type, message, eventKey));
+            Notification notification = notifications.save(new Notification(user, type, message, eventKey));
+            if (user.isNotificationEnabled()) {
+                pushDeliveries.saveAll(pushTokens.findByUserId(user.getId()).stream()
+                        .map(token -> new PushDelivery(notification, token.getToken(), Sha256Hash.value(token.getToken())))
+                        .toList());
+            }
         }
     }
 
