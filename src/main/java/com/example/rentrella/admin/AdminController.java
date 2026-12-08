@@ -10,12 +10,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.Map;
+import com.example.rentrella.umbrella.entity.LossReportStatus;
+import com.example.rentrella.umbrella.service.LossReportService;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/admin")
 @RequiredArgsConstructor
 public class AdminController {
     private final AdminService service;
+    private final LossReportService lossReportService;
 
     public record InquiryId(@NotNull @Positive Long id) {}
     public record SlotLock(@NotNull @Positive Long deviceId, Boolean locked) {}
@@ -23,6 +27,8 @@ public class AdminController {
     public record UserLock(@NotNull @Positive Long userId, LocalDate endBanned) {}
     public record SlotId(@NotNull @Positive Long deviceId) {}
     public record Message(@NotNull @Positive Long userId, @NotBlank @Size(max = 1000) String text) {}
+    public record LossReportUpdate(@NotNull LossReportStatus status, @Size(max = 1000) String note) {}
+    public record OverdueReview(@NotBlank @Size(max = 1000) String note) {}
 
     @GetMapping("/inquiry")
     public ResponseEntity<?> getInquiries() { return ResponseEntity.ok(service.inquiries()); }
@@ -38,6 +44,30 @@ public class AdminController {
 
     @GetMapping("/umbrella/events")
     public ResponseEntity<?> getUmbrellaRentalEvents() { return ResponseEntity.ok(service.rentalEvents()); }
+
+    @GetMapping("/rentals/overdue")
+    public ResponseEntity<?> overdueRentals() { return ResponseEntity.ok(service.overdueRentals()); }
+
+    @PostMapping("/rentals/{rentalId}/remind")
+    public ResponseEntity<?> remindOverdue(@PathVariable @Positive Long rentalId) {
+        service.remindOverdue(rentalId);
+        return ResponseEntity.accepted().build();
+    }
+
+    @PatchMapping("/rentals/{rentalId}/overdue")
+    public ResponseEntity<?> reviewOverdue(@PathVariable @Positive Long rentalId,
+                                           @Valid @RequestBody OverdueReview request) {
+        return ResponseEntity.ok(service.reviewOverdue(rentalId, request.note()));
+    }
+
+    @GetMapping("/umbrella/loss-reports")
+    public ResponseEntity<?> lossReports() { return ResponseEntity.ok(lossReportService.all()); }
+
+    @PatchMapping("/umbrella/loss-reports/{id}")
+    public ResponseEntity<?> updateLossReport(@PathVariable @Positive Long id,
+                                              @Valid @RequestBody LossReportUpdate request) {
+        return ResponseEntity.ok(lossReportService.update(id, request.status(), request.note()));
+    }
 
     @PatchMapping("/lock/umbrella")
     public ResponseEntity<?> lockUmbrella(@Valid @RequestBody SlotLock request) {

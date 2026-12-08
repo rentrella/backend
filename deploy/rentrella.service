@@ -1,0 +1,17 @@
+[Unit]
+Description=Rentrella API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/rentrella
+EnvironmentFile=/etc/rentrella/rentrella.env
+ExecStart=/usr/bin/java -jar /opt/rentrella/current.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target

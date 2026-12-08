@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, develop]
 
+concurrency:
+  group: rentrella-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,3 +29,30 @@ jobs:
 
       - name: Build and test
         run: ./gradlew build
+
+      - name: Configure deploy SSH
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          test -n "$DEPLOY_SSH_KEY"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/rentrella_deploy
+          chmod 600 ~/.ssh/rentrella_deploy
+          cp deploy/known_hosts ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          ssh-keygen -y -f ~/.ssh/rentrella_deploy >/dev/null
+
+      - name: Upload release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          jar=$(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' -print -quit)
+          test -n "$jar"
+          scp -i ~/.ssh/rentrella_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -P 27148 \
+            "$jar" ubuntu@ssh.gsmsv.site:/home/ubuntu/rentrella-upload.jar
+
+      - name: Activate and verify release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          ssh -i ~/.ssh/rentrella_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -p 27148 \
+            ubuntu@ssh.gsmsv.site "sudo -n /usr/local/bin/rentrella-deploy '$GITHUB_SHA'"

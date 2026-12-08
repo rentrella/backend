@@ -8,6 +8,7 @@ import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
 import com.example.rentrella.device.repository.DeviceRepository;
 import com.example.rentrella.umbrella.dto.RentResponse;
+import com.example.rentrella.umbrella.dto.SlotStatusResponse;
 import com.example.rentrella.umbrella.entity.Rental;
 import com.example.rentrella.umbrella.entity.RentalLog;
 import com.example.rentrella.umbrella.entity.RentalStatus;
@@ -38,6 +39,14 @@ public class UmbrellaService {
                 .filter(u -> u.getStatus() == UmbrellaStatus.AVAILABLE)
                 .map(Umbrella::getDeviceId).toList();
         return Map.of("count", deviceIds.size(), "deviceIds", deviceIds);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SlotStatusResponse> slots() {
+        return umbrellaRepository.findAll().stream()
+                .map(umbrella -> new SlotStatusResponse(umbrella.getDeviceId(), umbrella.getStatus()))
+                .sorted(java.util.Comparator.comparing(SlotStatusResponse::deviceId))
+                .toList();
     }
 
     @Transactional
