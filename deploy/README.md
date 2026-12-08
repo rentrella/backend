@@ -1,0 +1,31 @@
+# 배포 운영
+
+`main`에 push되면 GitHub Actions가 Java 21로 테스트와 JAR 빌드를 마친 후
+`ssh.gsmsv.site:27148`의 `ubuntu` 계정에 업로드한다. 서버에서 systemd 서비스를
+재시작하고 `/actuator/health`가 `UP`인지 확인한다. 실패하면 이전 JAR로 복구한다.
+
+## 서버 최초 설정
+
+1. 서버에 Java 21(`/usr/bin/java`), `curl`, MySQL 연결 환경을 준비한다.
+2. 이 저장소를 서버에 복사하고 저장소 루트에서 `sudo bash deploy/setup.sh`를 실행한다.
+3. `/etc/rentrella/rentrella.env`에 `.env.example`의 운영 값을 입력한다.
+   파일은 root 소유, 권한 0600을 유지한다. `DB_URL`, `DB_USERNAME`,
+   `DB_PASSWORD`, `JWT_SECRET`, 메일 설정, `DATAGSM_API_KEY`가 필요하다.
+4. 배포 전용 SSH 공개키를 `/home/ubuntu/.ssh/authorized_keys`에 등록한다.
+5. 대응하는 개인키를 GitHub 저장소의 Actions secret `DEPLOY_SSH_KEY`로 등록한다.
+6. `develop`에서 테스트한 변경을 `main`에 병합하면 배포가 시작된다.
+
+`deploy/known_hosts`는 확인한 서버 호스트 키를 고정한다. 서버 키가 바뀌면
+실제 서버 지문을 독립적으로 확인한 뒤 파일을 갱신한다.
+
+## 확인과 복구
+
+```bash
+sudo systemctl status rentrella.service
+sudo journalctl -u rentrella.service -n 100 --no-pager
+curl -fsS http://127.0.0.1:8888/actuator/health
+```
+
+포트를 변경했다면 `curl`의 포트도 `SERVER_PORT` 값으로 바꾼다. 배포 스크립트는
+기동 실패 시 `previous.jar`로 자동 복구한다. 수동 복구가 필요하면 이전 JAR을
+`/opt/rentrella/current.jar`로 복사한 뒤 서비스를 재시작한다.
