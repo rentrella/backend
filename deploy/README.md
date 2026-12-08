@@ -3,6 +3,8 @@
 `main`에 push되면 GitHub Actions가 Java 21로 테스트와 JAR 빌드를 마친 후
 `ssh.gsmsv.site:27148`의 `ubuntu` 계정에 업로드한다. 서버에서 systemd 서비스를
 재시작하고 `/actuator/health`가 `UP`인지 확인한다. 실패하면 이전 JAR로 복구한다.
+현재 HTTPS 주소는 `https://rentrella.https.gsmsv.site`이며 호스팅 설정에서
+서버 내부 포트 `8085`로 연결된다.
 
 ## 서버 최초 설정
 
@@ -11,6 +13,8 @@
 3. `/etc/rentrella/rentrella.env`에 `.env.example`의 운영 값을 입력한다.
    파일은 root 소유, 권한 0600을 유지한다. `DB_URL`, `DB_USERNAME`,
    `DB_PASSWORD`, `JWT_SECRET`, 메일 설정, `DATAGSM_API_KEY`가 필요하다.
+   이 서버의 `SERVER_PORT`는 `8085`이다. SMTP를 설정하기 전까지는
+   `MANAGEMENT_HEALTH_MAIL_ENABLED=false`로 두고 메일 기능을 사용하지 않는다.
 4. 배포 전용 SSH 공개키를 `/home/ubuntu/.ssh/authorized_keys`에 등록한다.
 5. 대응하는 개인키를 GitHub 저장소의 Actions secret `DEPLOY_SSH_KEY`로 등록한다.
 6. `develop`에서 테스트한 변경을 `main`에 병합하면 배포가 시작된다.
@@ -23,7 +27,8 @@
 ```bash
 sudo systemctl status rentrella.service
 sudo journalctl -u rentrella.service -n 100 --no-pager
-curl -fsS http://127.0.0.1:8888/actuator/health
+curl -fsS http://127.0.0.1:8085/actuator/health
+curl -fsS https://rentrella.https.gsmsv.site/actuator/health
 ```
 
 포트를 변경했다면 `curl`의 포트도 `SERVER_PORT` 값으로 바꾼다. 배포 스크립트는
