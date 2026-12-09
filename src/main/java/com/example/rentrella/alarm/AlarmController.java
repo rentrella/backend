@@ -7,6 +7,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
@@ -24,6 +26,18 @@ public class AlarmController {
     @GetMapping("/alarm")
     public ResponseEntity<?> getAlarms(@AuthenticationPrincipal AuthenticatedUser user) {
         return ResponseEntity.ok(notifications.forUser(user.id()));
+    }
+
+    @PatchMapping("/alarm/{id}/read")
+    public ResponseEntity<Void> markRead(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable Long id) {
+        notifications.markRead(user.id(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/alarm/read")
+    public ResponseEntity<Void> markAllRead(@AuthenticationPrincipal AuthenticatedUser user) {
+        notifications.markAllRead(user.id());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/alarm/push-tokens")
