@@ -1,6 +1,7 @@
 package com.example.rentrella.umbrella.service;
 
 import com.example.rentrella.auth.domain.User;
+import com.example.rentrella.alarm.NotificationService;
 import com.example.rentrella.auth.repository.UserRepository;
 import com.example.rentrella.device.entity.CommandStatus;
 import com.example.rentrella.device.entity.CommandType;
@@ -32,6 +33,7 @@ public class UmbrellaService {
     private final DeviceCommandRepository deviceCommandRepository;
     private final DeviceRepository deviceRepository;
     private final RentalLogRepository rentalLogRepository;
+    private final NotificationService notifications;
 
     @Transactional(readOnly = true)
     public Map<String, Object> available() {
@@ -98,6 +100,7 @@ public class UmbrellaService {
         rentalLogRepository.save(new RentalLog(userId, deviceId, RentalStatus.RETURN));
         cancelPendingCommands(deviceId);
         deviceCommandRepository.save(new DeviceCommand(deviceId, CommandType.RETURN, CommandStatus.PENDING));
+        notifications.create(user, rental, "RETURNED", "우산 반납이 처리되었습니다.", "returned:" + rental.getId());
         return RentResponse.accepted();
     }
 

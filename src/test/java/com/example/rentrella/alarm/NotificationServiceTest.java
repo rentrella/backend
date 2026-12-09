@@ -17,6 +17,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import java.util.Optional;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationServiceTest {
@@ -43,6 +46,7 @@ class NotificationServiceTest {
 
         verify(notifications).existsByEventKey("overdue:7");
         verify(notifications).save(any(Notification.class));
+        verify(notifications).save(argThat(notification -> notification.getRental() == rental));
     }
 
     @Test
@@ -58,5 +62,87 @@ class NotificationServiceTest {
             var iterator = items.iterator();
             return iterator.hasNext() && iterator.next().getToken().equals("registration-token");
         }));
+    }
+
+    @Test
+    void 대여_알림은_일정과_칸과_반납시각을_반환한다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        ReflectionTestUtils.setField(user, "id", 7L);
+        LocalDateTime rentedAt = LocalDateTime.of(2026, 12, 1, 10, 0);
+        Rental rental = new Rental(user, new Umbrella(3L, UmbrellaStatus.RENTED), rentedAt);
+        rental.completeAt(rentedAt.plusDays(2));
+        Notification notification = new Notification(user, rental, "RETURNED", "반납", "returned:2");
+        given(notifications.findByUserIdOrderByCreatedAtDesc(7L)).willReturn(List.of(notification));
+
+        AlarmResponse.RentalDetails response = (AlarmResponse.RentalDetails) service.forUser(7L).getFirst();
+
+        assertThat(response.rentedAt()).isEqualTo(rentedAt);
+        assertThat(response.deviceId()).isEqualTo(3L);
+        assertThat(response.dueAt()).isEqualTo(rentedAt.plusDays(7));
+        assertThat(response.returnedAt()).isEqualTo(rentedAt.plusDays(2));
+        assertThat(response.read()).isFalse();
+    }
+
+    @Test
+    void 기존_수동_연체_알림은_eventKey로_대여를_찾는다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        ReflectionTestUtils.setField(user, "id", 7L);
+        Rental rental = new Rental(user, new Umbrella(3L, UmbrellaStatus.RENTED));
+        Notification notification = new Notification(user, "OVERDUE", "연체", "overdue-manual:2:uuid");
+        given(notifications.findByUserIdOrderByCreatedAtDesc(7L)).willReturn(List.of(notification));
+        given(rentals.findById(2L)).willReturn(Optional.of(rental));
+
+        AlarmResponse.RentalDetails response = (AlarmResponse.RentalDetails) service.forUser(7L).getFirst();
+
+        assertThat(response.deviceId()).isEqualTo(3L);
+        assertThat(response.returnedAt()).isNull();
+    }
+
+    @Test
+    void 기존_자동_연체_알림도_대여를_찾고_다른_사용자_대여는_연결하지_않는다() {
+        User owner = User.builder().email("owner@gsm.hs.kr").name("소유자").build();
+        User viewer = User.builder().email("viewer@gsm.hs.kr").name("조회자").build();
+        ReflectionTestUtils.setField(owner, "id", 8L);
+        ReflectionTestUtils.setField(viewer, "id", 7L);
+        Rental rental = new Rental(owner, new Umbrella(3L, UmbrellaStatus.RENTED));
+        Notification notification = new Notification(viewer, "OVERDUE", "연체", "overdue:2");
+        given(notifications.findByUserIdOrderByCreatedAtDesc(7L)).willReturn(List.of(notification));
+        given(rentals.findById(2L)).willReturn(Optional.of(rental));
+
+        AlarmResponse.RentalDetails response = (AlarmResponse.RentalDetails) service.forUser(7L).getFirst();
+
+        assertThat(response.deviceId()).isNull();
+        assertThat(response.dueAt()).isNull();
+    }
+
+    @Test
+    void 다른_사용자의_알림은_읽을_수_없다() {
+        assertThatThrownBy(() -> service.markRead(7L, 9L)).isInstanceOf(IllegalArgumentException.class);
+        verify(notifications).findByIdAndUserId(9L, 7L);
+    }
+
+    @Test
+    void 일반_알림에는_대여_상세가_없다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        ReflectionTestUtils.setField(user, "id", 7L);
+        given(notifications.findByUserIdOrderByCreatedAtDesc(7L))
+                .willReturn(List.of(new Notification(user, "ADMIN_MESSAGE", "안내", "message:1")));
+
+        assertThat(service.forUser(7L).getFirst()).isInstanceOf(AlarmResponse.Common.class);
+    }
+
+    @Test
+    void 본인_알림만_개별_및_전체_읽음_처리한다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        Notification first = new Notification(user, "ADMIN_MESSAGE", "안내", "message:1");
+        Notification second = new Notification(user, "INQUIRY_COMPLETED", "완료", "inquiry:1");
+        given(notifications.findByIdAndUserId(9L, 7L)).willReturn(Optional.of(first));
+        given(notifications.findByUserIdAndReadFalse(7L)).willReturn(List.of(second));
+
+        service.markRead(7L, 9L);
+        service.markAllRead(7L);
+
+        assertThat(first.isRead()).isTrue();
+        assertThat(second.isRead()).isTrue();
     }
 }

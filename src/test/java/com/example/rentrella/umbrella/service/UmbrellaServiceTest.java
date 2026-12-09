@@ -1,6 +1,7 @@
 package com.example.rentrella.umbrella.service;
 
 import com.example.rentrella.auth.domain.User;
+import com.example.rentrella.alarm.NotificationService;
 import com.example.rentrella.auth.repository.UserRepository;
 import com.example.rentrella.device.entity.CommandType;
 import com.example.rentrella.device.entity.CommandStatus;
@@ -36,6 +37,7 @@ class UmbrellaServiceTest {
     @Mock DeviceCommandRepository commands;
     @Mock DeviceRepository devices;
     @Mock RentalLogRepository legacyLogs;
+    @Mock NotificationService notifications;
     @InjectMocks UmbrellaService service;
 
     private User user() {
@@ -81,6 +83,7 @@ class UmbrellaServiceTest {
         Device device = new Device();
         device.borrow();
         Rental rental = new Rental(user, umbrella);
+        org.springframework.test.util.ReflectionTestUtils.setField(rental, "id", 5L);
         given(users.findByIdForUpdate(3L)).willReturn(Optional.of(user));
         given(rentals.findByUserIdAndReturnedAtIsNull(3L)).willReturn(Optional.of(rental));
         given(umbrellas.findByDeviceIdForUpdate(1L)).willReturn(Optional.of(umbrella));
@@ -96,6 +99,7 @@ class UmbrellaServiceTest {
         ArgumentCaptor<DeviceCommand> command = ArgumentCaptor.forClass(DeviceCommand.class);
         verify(commands).save(command.capture());
         assertThat(command.getValue().getType()).isEqualTo(CommandType.RETURN);
+        verify(notifications).create(user, rental, "RETURNED", "우산 반납이 처리되었습니다.", "returned:5");
     }
 
     @Test
