@@ -13,6 +13,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
@@ -54,6 +55,9 @@ public class User {
     private Integer classNumber;
 
     private Integer number;
+
+    @Column(name = "registered_at")
+    private Instant registeredAt;
 
     @Column(name = "has_borrowed_umbrella", nullable = false)
     private boolean hasBorrowedUmbrella;
@@ -118,5 +122,8 @@ public class User {
 
     public void register(String encodedPassword) {
         this.password = encodedPassword;
+        if (this.registeredAt == null) {
+            this.registeredAt = Instant.now();
+        }
     }
 }

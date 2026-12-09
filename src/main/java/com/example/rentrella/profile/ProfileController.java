@@ -20,12 +20,19 @@ public class ProfileController {
 
     @GetMapping("/profile")
     @Transactional(readOnly = true)
-    public ResponseEntity<?> getProfile(@AuthenticationPrincipal AuthenticatedUser principal) {
+    public ResponseEntity<ProfileResponse> getProfile(@AuthenticationPrincipal AuthenticatedUser principal) {
         User user = users.findById(principal.id()).orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
-        return ResponseEntity.ok(Map.of("name", user.getName(), "email", user.getEmail(),
-                "rentalCount", rentals.countByUserId(user.getId()),
-                "hasRental", user.isHasBorrowedUmbrella(),
-                "notificationsEnabled", user.isNotificationEnabled()));
+        return ResponseEntity.ok(new ProfileResponse(
+                user.getName(),
+                user.getEmail(),
+                rentals.countByUserId(user.getId()),
+                user.isHasBorrowedUmbrella(),
+                user.isNotificationEnabled(),
+                user.getGrade(),
+                user.getClassNumber(),
+                user.getNumber(),
+                user.getRegisteredAt()
+        ));
     }
 
     @PatchMapping("/profile/notifications")
