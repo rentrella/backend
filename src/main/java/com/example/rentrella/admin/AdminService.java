@@ -51,7 +51,7 @@ public class AdminService {
     @Transactional
     public void remindOverdue(Long rentalId) {
         Rental rental = activeOverdue(rentalId);
-        notifications.create(rental.getUser(), "OVERDUE", "우산 반납 기한이 지났습니다. 반납해 주세요.",
+        notifications.create(rental.getUser(), rental, "OVERDUE", "우산 반납 기한이 지났습니다. 반납해 주세요.",
                 "overdue-manual:" + rentalId + ":" + java.util.UUID.randomUUID());
     }
 

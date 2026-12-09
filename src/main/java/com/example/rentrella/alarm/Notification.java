@@ -1,6 +1,7 @@
 package com.example.rentrella.alarm;
 
 import com.example.rentrella.auth.domain.User;
+import com.example.rentrella.umbrella.entity.Rental;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -15,6 +16,8 @@ public class Notification {
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     private User user;
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Rental rental;
     @Column(nullable = false, length = 40)
     private String type;
     @Column(nullable = false, length = 1000)
@@ -23,12 +26,23 @@ public class Notification {
     private String eventKey;
     @Column(nullable = false)
     private LocalDateTime createdAt;
+    @Column(name = "is_read", nullable = false, columnDefinition = "boolean default false")
+    private boolean read;
 
     public Notification(User user, String type, String message, String eventKey) {
+        this(user, null, type, message, eventKey);
+    }
+
+    public Notification(User user, Rental rental, String type, String message, String eventKey) {
         this.user = user;
+        this.rental = rental;
         this.type = type;
         this.message = message;
         this.eventKey = eventKey;
         this.createdAt = LocalDateTime.now();
+    }
+
+    public void markRead() {
+        this.read = true;
     }
 }
