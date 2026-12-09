@@ -74,7 +74,7 @@ class NotificationServiceTest {
         Notification notification = new Notification(user, rental, "RETURNED", "반납", "returned:2");
         given(notifications.findByUserIdOrderByCreatedAtDesc(7L)).willReturn(List.of(notification));
 
-        AlarmResponse response = service.forUser(7L).getFirst();
+        AlarmResponse.RentalDetails response = (AlarmResponse.RentalDetails) service.forUser(7L).getFirst();
 
         assertThat(response.rentedAt()).isEqualTo(rentedAt);
         assertThat(response.deviceId()).isEqualTo(3L);
@@ -92,7 +92,7 @@ class NotificationServiceTest {
         given(notifications.findByUserIdOrderByCreatedAtDesc(7L)).willReturn(List.of(notification));
         given(rentals.findById(2L)).willReturn(Optional.of(rental));
 
-        AlarmResponse response = service.forUser(7L).getFirst();
+        AlarmResponse.RentalDetails response = (AlarmResponse.RentalDetails) service.forUser(7L).getFirst();
 
         assertThat(response.deviceId()).isEqualTo(3L);
         assertThat(response.returnedAt()).isNull();
@@ -109,7 +109,7 @@ class NotificationServiceTest {
         given(notifications.findByUserIdOrderByCreatedAtDesc(7L)).willReturn(List.of(notification));
         given(rentals.findById(2L)).willReturn(Optional.of(rental));
 
-        AlarmResponse response = service.forUser(7L).getFirst();
+        AlarmResponse.RentalDetails response = (AlarmResponse.RentalDetails) service.forUser(7L).getFirst();
 
         assertThat(response.deviceId()).isNull();
         assertThat(response.dueAt()).isNull();
@@ -119,6 +119,16 @@ class NotificationServiceTest {
     void 다른_사용자의_알림은_읽을_수_없다() {
         assertThatThrownBy(() -> service.markRead(7L, 9L)).isInstanceOf(IllegalArgumentException.class);
         verify(notifications).findByIdAndUserId(9L, 7L);
+    }
+
+    @Test
+    void 일반_알림에는_대여_상세가_없다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        ReflectionTestUtils.setField(user, "id", 7L);
+        given(notifications.findByUserIdOrderByCreatedAtDesc(7L))
+                .willReturn(List.of(new Notification(user, "ADMIN_MESSAGE", "안내", "message:1")));
+
+        assertThat(service.forUser(7L).getFirst()).isInstanceOf(AlarmResponse.Common.class);
     }
 
     @Test
