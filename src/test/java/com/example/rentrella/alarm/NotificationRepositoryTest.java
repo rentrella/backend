@@ -28,13 +28,18 @@ class NotificationRepositoryTest {
         Notification notification = notifications.save(new Notification(user, rental, "RETURNED", "반납", "returned:" + rental.getId()));
         notifications.flush();
 
-        assertThat(notifications.findByUserIdAndReadFalse(user.getId())).hasSize(1);
+        assertThat(notifications.findByUserIdAndReadFalseAndDeletedFalse(user.getId())).hasSize(1);
         notification.markRead();
         notifications.flush();
 
-        Notification saved = notifications.findByIdAndUserId(notification.getId(), user.getId()).orElseThrow();
+        Notification saved = notifications.findByIdAndUserIdAndDeletedFalse(notification.getId(), user.getId()).orElseThrow();
         assertThat(saved.isRead()).isTrue();
         assertThat(saved.getRental().getId()).isEqualTo(rental.getId());
-        assertThat(notifications.findByUserIdAndReadFalse(user.getId())).isEmpty();
+        assertThat(notifications.findByUserIdAndReadFalseAndDeletedFalse(user.getId())).isEmpty();
+
+        saved.deleteIfRead();
+        notifications.flush();
+        assertThat(notifications.findByUserIdAndDeletedFalseOrderByCreatedAtDesc(user.getId())).isEmpty();
+        assertThat(notifications.existsByEventKey(saved.getEventKey())).isTrue();
     }
 }

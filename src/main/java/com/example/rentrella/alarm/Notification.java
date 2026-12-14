@@ -28,6 +28,8 @@ public class Notification {
     private LocalDateTime createdAt;
     @Column(name = "is_read", nullable = false, columnDefinition = "boolean default false")
     private boolean read;
+    @Column(name = "is_deleted", nullable = false, columnDefinition = "boolean default false")
+    private boolean deleted;
 
     public Notification(User user, String type, String message, String eventKey) {
         this(user, null, type, message, eventKey);
@@ -44,5 +46,9 @@ public class Notification {
 
     public void markRead() {
         this.read = true;
+    }
+
+    public void deleteIfRead() {
+        if (read) this.deleted = true;
     }
 }

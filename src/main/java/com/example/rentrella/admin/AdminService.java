@@ -10,6 +10,7 @@ import com.example.rentrella.device.repository.DeviceCommandRepository;
 import com.example.rentrella.device.repository.DeviceRepository;
 import com.example.rentrella.admin.dto.response.RentalLogResponse;
 import com.example.rentrella.inquiry.InquiryService;
+import com.example.rentrella.inquiry.InquiryResponse;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.example.rentrella.umbrella.repository.RentalRepository;
@@ -37,8 +38,9 @@ public class AdminService {
     private final DeviceRepository devices;
     private final RentalLogRepository legacyLogs;
 
-    public List<Map<String, Object>> inquiries() { return inquiries.visible(); }
+    public List<InquiryResponse> inquiries() { return inquiries.visible(); }
     public void completeInquiry(Long id) { inquiries.complete(id); }
+    public InquiryResponse answerInquiry(Long id, String content) { return inquiries.answer(id, content); }
 
     @Transactional(readOnly = true)
     public List<OverdueRentalResponse> overdueRentals() {
