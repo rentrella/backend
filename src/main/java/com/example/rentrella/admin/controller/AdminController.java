@@ -38,7 +38,7 @@ public class AdminController {
 
     @PatchMapping("/lock/umbrella")
     public ResponseEntity<?> lockUmbrella(@RequestBody LockUmbrellaRequest request) {
-        return ResponseEntity.ok(adminService.lockUmbrella(request.deviceId()));
+        return ResponseEntity.ok(adminService.lockUmbrella(request.deviceId(), request.shouldLock()));
     }
 
     @PatchMapping("/lock/user")

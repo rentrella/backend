@@ -2,6 +2,7 @@ package com.example.rentrella.admin.controller;
 
 import com.example.rentrella.admin.dto.response.AdminActionResponse;
 import com.example.rentrella.admin.dto.response.RentalLogResponse;
+import com.example.rentrella.admin.exception.AdminException;
 import com.example.rentrella.admin.service.AdminService;
 import com.example.rentrella.auth.security.JwtTokenProvider;
 import com.example.rentrella.umbrella.entity.RentalStatus;
@@ -9,7 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -37,13 +40,35 @@ class AdminControllerTest {
 
     @Test
     void 우산_꽂이_잠금을_요청하면_success_응답을_반환한다() throws Exception {
-        given(adminService.lockUmbrella(1L)).willReturn(AdminActionResponse.of("우산 꽂이 잠금 완료"));
+        given(adminService.lockUmbrella(1L, true)).willReturn(AdminActionResponse.success());
 
         mockMvc.perform(patch("/admin/lock/umbrella")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"deviceId\":1}"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"status\":\"success\",\"msg\":\"우산 꽂이 잠금 완료\"}"));
+                .andExpect(content().json("{\"status\":\"success\"}", JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void locked가_false면_잠금_해제를_요청한다() throws Exception {
+        given(adminService.lockUmbrella(1L, false)).willReturn(AdminActionResponse.success());
+
+        mockMvc.perform(patch("/admin/lock/umbrella")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deviceId\":1,\"locked\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"status\":\"success\"}", JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void 대여_중인_우산_꽂이를_잠그면_409를_반환한다() throws Exception {
+        given(adminService.lockUmbrella(1L, true))
+                .willThrow(new AdminException(HttpStatus.CONFLICT, "대여 중인 우산 꽂이는 잠글 수 없습니다."));
+
+        mockMvc.perform(patch("/admin/lock/umbrella")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deviceId\":1,\"locked\":true}"))
+                .andExpect(status().isConflict());
     }
 
     @Test

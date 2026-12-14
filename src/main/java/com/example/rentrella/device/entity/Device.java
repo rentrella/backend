@@ -37,4 +37,8 @@ public class Device {
     public void lock() {
         this.isLocked = true;
     }
+
+    public void unlock() {
+        this.isLocked = false;
+    }
 }

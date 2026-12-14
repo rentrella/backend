@@ -2,6 +2,7 @@ package com.example.rentrella.admin.service;
 
 import com.example.rentrella.admin.dto.response.AdminActionResponse;
 import com.example.rentrella.admin.dto.response.RentalLogResponse;
+import com.example.rentrella.admin.exception.AdminException;
 import com.example.rentrella.auth.domain.User;
 import com.example.rentrella.auth.domain.UserRole;
 import com.example.rentrella.auth.repository.UserRepository;
@@ -19,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -61,19 +63,46 @@ class AdminServiceTest {
         Device device = newDevice();
         given(deviceRepository.findById(1L)).willReturn(Optional.of(device));
 
-        AdminActionResponse response = adminService.lockUmbrella(1L);
+        AdminActionResponse response = adminService.lockUmbrella(1L, true);
 
         assertThat(device.isLocked()).isTrue();
         verify(deviceRepository).save(device);
-        assertThat(response).isEqualTo(AdminActionResponse.of("우산 꽂이 잠금 완료"));
+        assertThat(response).isEqualTo(AdminActionResponse.success());
     }
 
     @Test
-    void 존재하지_않는_우산_꽂이를_잠그면_예외를_던진다() {
+    void locked가_false면_우산_꽂이_잠금을_해제한다() {
+        Device device = newDevice();
+        device.lock();
+        given(deviceRepository.findById(1L)).willReturn(Optional.of(device));
+
+        adminService.lockUmbrella(1L, false);
+
+        assertThat(device.isLocked()).isFalse();
+        verify(deviceRepository).save(device);
+    }
+
+    @Test
+    void 대여_중인_우산_꽂이를_잠그면_409_예외를_던진다() {
+        Device device = newDevice();
+        device.borrow();
+        given(deviceRepository.findById(1L)).willReturn(Optional.of(device));
+
+        assertThatThrownBy(() -> adminService.lockUmbrella(1L, true))
+                .isInstanceOf(AdminException.class)
+                .extracting("status").isEqualTo(HttpStatus.CONFLICT);
+
+        assertThat(device.isLocked()).isFalse();
+        verify(deviceRepository, never()).save(any());
+    }
+
+    @Test
+    void 존재하지_않는_우산_꽂이를_잠그면_404_예외를_던진다() {
         given(deviceRepository.findById(1L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> adminService.lockUmbrella(1L))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> adminService.lockUmbrella(1L, true))
+                .isInstanceOf(AdminException.class)
+                .extracting("status").isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
