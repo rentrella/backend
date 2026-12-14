@@ -9,6 +9,8 @@ import com.example.rentrella.device.entity.Device;
 import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
 import com.example.rentrella.device.repository.DeviceRepository;
+import com.example.rentrella.umbrella.dto.SlotStatusResponse;
+import com.example.rentrella.umbrella.entity.LockReason;
 import com.example.rentrella.umbrella.entity.Rental;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
@@ -124,6 +126,50 @@ class UmbrellaServiceTest {
     }
 
     @Test
+    void 대여_플래그가_없어도_반납_안_된_대여가_있으면_추가_대여할_수_없다() {
+        User user = user();
+        given(users.findByIdForUpdate(3L)).willReturn(Optional.of(user));
+        given(rentals.findByUserIdAndReturnedAtIsNull(any())).willReturn(Optional.of(
+                new Rental(user, new Umbrella(2L, UmbrellaStatus.RENTED))));
+
+        assertThatThrownBy(() -> service.rentUmbrella(3L, 1L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("이미 대여 중입니다.");
+        verify(commands, never()).save(any());
+        verify(rentals, never()).save(any());
+    }
+
+    @Test
+    void 전체_잠금_중_반납되면_ALL_LOCKED_사유로_잠긴다() {
+        User user = user();
+        user.borrowUmbrella();
+        Umbrella umbrella = new Umbrella(1L, UmbrellaStatus.RENTED);
+        umbrella.reserveLock(LockReason.ALL_LOCKED);
+        Device device = new Device();
+        device.borrow();
+        device.setLocked(true);
+        given(users.findByIdForUpdate(3L)).willReturn(Optional.of(user));
+        given(rentals.findByUserIdAndReturnedAtIsNull(3L)).willReturn(Optional.of(new Rental(user, umbrella)));
+        given(umbrellas.findByDeviceIdForUpdate(1L)).willReturn(Optional.of(umbrella));
+        given(devices.findById(1L)).willReturn(Optional.of(device));
+
+        service.returnUmbrella(3L, 1L);
+
+        assertThat(umbrella.getStatus()).isEqualTo(UmbrellaStatus.LOCKED);
+        assertThat(umbrella.getLockReason()).isEqualTo(LockReason.ALL_LOCKED);
+    }
+
+    @Test
+    void 대여_중인_칸의_예약된_잠금_사유는_칸_상태에_노출하지_않는다() {
+        Umbrella rented = new Umbrella(1L, UmbrellaStatus.RENTED);
+        rented.reserveLock(LockReason.ALL_LOCKED);
+        given(umbrellas.findAll()).willReturn(java.util.List.of(rented));
+
+        assertThat(service.slots()).containsExactly(
+                new SlotStatusResponse(1L, UmbrellaStatus.RENTED, null, null));
+    }
+
+    @Test
     void 반납하면_기록을_닫고_칸을_비운다() {
         User user = user();
         user.borrowUmbrella();
@@ -164,5 +210,70 @@ class UmbrellaServiceTest {
 
         assertThat(old.getStatus()).isEqualTo(CommandStatus.CANCELLED);
         verify(commands).saveAll(java.util.List.of(old));
+    }
+
+    private User admin() {
+        User admin = User.builder().email("admin@gsm.hs.kr").name("관리자")
+                .role(com.example.rentrella.auth.domain.UserRole.ADMIN).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(admin, "id", 99L);
+        return admin;
+    }
+
+    @Test
+    void 사용자가_칸을_잠그면_사유가_저장되고_관리자에게_알린다() {
+        Umbrella umbrella = new Umbrella(2L, UmbrellaStatus.AVAILABLE);
+        Device device = new Device();
+        User admin = admin();
+        given(users.findById(3L)).willReturn(Optional.of(user()));
+        given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(umbrella));
+        given(devices.findById(2L)).willReturn(Optional.of(device));
+        given(users.findAllByRole(com.example.rentrella.auth.domain.UserRole.ADMIN)).willReturn(java.util.List.of(admin));
+
+        var result = service.lockSlotByUser(3L, 2L, LockReason.BROKEN, "모터 고장");
+
+        assertThat(result).isEqualTo(new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.BROKEN, "모터 고장"));
+        assertThat(device.isLocked()).isTrue();
+        verify(notifications).create(org.mockito.ArgumentMatchers.eq(admin), org.mockito.ArgumentMatchers.eq("SLOT_LOCKED"),
+                org.mockito.ArgumentMatchers.contains("2번 칸"), any());
+    }
+
+    @Test
+    void 사용자는_대여_중이거나_이미_잠긴_칸을_잠글_수_없다() {
+        given(users.findById(3L)).willReturn(Optional.of(user()));
+        given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(new Umbrella(2L, UmbrellaStatus.RENTED)));
+        assertThatThrownBy(() -> service.lockSlotByUser(3L, 2L, LockReason.BROKEN, null))
+                .isInstanceOf(IllegalStateException.class);
+
+        given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(new Umbrella(2L, UmbrellaStatus.LOCKED)));
+        assertThatThrownBy(() -> service.lockSlotByUser(3L, 2L, LockReason.BROKEN, null))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void 사용자는_전체잠금_사유를_쓸_수_없다() {
+        assertThatThrownBy(() -> service.lockSlotByUser(3L, 2L, LockReason.ALL_LOCKED, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 칸별_상태에_잠금_사유를_포함한다() {
+        Umbrella locked = new Umbrella(2L, UmbrellaStatus.AVAILABLE);
+        locked.lock(LockReason.NO_UMBRELLA, "우산 없음");
+        given(umbrellas.findAll()).willReturn(java.util.List.of(locked, new Umbrella(1L, UmbrellaStatus.AVAILABLE)));
+
+        assertThat(service.slots()).containsExactly(
+                new SlotStatusResponse(1L, UmbrellaStatus.AVAILABLE, null, null),
+                new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.NO_UMBRELLA, "우산 없음"));
+    }
+
+    @Test
+    void 대여_중이면_내_대여_조회에_rentalId를_준다() {
+        User user = user();
+        given(users.findById(3L)).willReturn(Optional.of(user));
+        Rental rental = new Rental(user, new Umbrella(1L, UmbrellaStatus.RENTED), LocalDateTime.now());
+        org.springframework.test.util.ReflectionTestUtils.setField(rental, "id", 10L);
+        given(rentals.findByUserIdAndReturnedAtIsNull(3L)).willReturn(Optional.of(rental));
+
+        assertThat(service.myRental(3L).rentalId()).isEqualTo(10L);
     }
 }

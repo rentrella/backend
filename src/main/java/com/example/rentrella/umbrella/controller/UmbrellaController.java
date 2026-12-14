@@ -5,7 +5,9 @@ import com.example.rentrella.umbrella.dto.RentRequest;
 import com.example.rentrella.umbrella.service.UmbrellaService;
 import com.example.rentrella.umbrella.service.LossReportService;
 import com.example.rentrella.umbrella.dto.LossReportRequest;
+import com.example.rentrella.umbrella.dto.SlotLockRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,6 +28,13 @@ public class UmbrellaController {
     @GetMapping("/slots")
     public ResponseEntity<?> getSlotStatuses() {
         return ResponseEntity.ok(umbrellaService.slots());
+    }
+
+    @PostMapping("/slots/{deviceId}/lock")
+    public ResponseEntity<?> lockSlot(@AuthenticationPrincipal AuthenticatedUser user,
+                                      @PathVariable @Positive Long deviceId,
+                                      @Valid @RequestBody SlotLockRequest request) {
+        return ResponseEntity.ok(umbrellaService.lockSlotByUser(user.id(), deviceId, request.reason(), request.note()));
     }
 
     @PostMapping("/loss-reports")
