@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.Map;
+import com.example.rentrella.umbrella.entity.LockReason;
 import com.example.rentrella.umbrella.entity.LossReportStatus;
 import com.example.rentrella.umbrella.service.LossReportService;
 import jakarta.validation.constraints.Size;
@@ -23,7 +24,8 @@ public class AdminController {
 
     public record InquiryId(@NotNull @Positive Long id) {}
     public record InquiryAnswer(@NotBlank @Size(max = 2000) String content) {}
-    public record SlotLock(@NotNull @Positive Long deviceId, Boolean locked) {}
+    public record SlotLock(@NotNull @Positive Long deviceId, Boolean locked,
+                           LockReason reason, @Size(max = 255) String note) {}
     public record LockAll(@NotNull Boolean locked) {}
     public record UserLock(@NotNull @Positive Long userId, LocalDate endBanned) {}
     public record SlotId(@NotNull @Positive Long deviceId) {}
@@ -78,7 +80,8 @@ public class AdminController {
 
     @PatchMapping("/lock/umbrella")
     public ResponseEntity<?> lockUmbrella(@Valid @RequestBody SlotLock request) {
-        service.lockUmbrella(request.deviceId(), request.locked() == null || request.locked());
+        service.lockUmbrella(request.deviceId(), request.locked() == null || request.locked(),
+                request.reason(), request.note());
         return ResponseEntity.ok(Map.of("status", "success"));
     }
 

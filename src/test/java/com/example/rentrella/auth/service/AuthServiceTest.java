@@ -66,27 +66,25 @@ class AuthServiceTest {
     }
 
     @Test
-    void 대여금지_기간이_남아있으면_로그인이_거부된다() {
-        User bannedUser = newUser(LocalDate.now().plusDays(1));
-        given(userRepository.findByEmail("user@test.com")).willReturn(Optional.of(bannedUser));
-        given(passwordEncoder.matches("password", bannedUser.getPassword())).willReturn(true);
-
-        assertThatThrownBy(() -> authService.login(new LoginRequest("user@test.com", "password")))
-                .isInstanceOf(AuthException.class)
-                .extracting(exception -> ((AuthException) exception).getStatus())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+    void 대여금지_기간이_남아있어도_로그인이_허용된다() {
+        assertLoginAllowed(newUser(LocalDate.now().plusDays(1)));
     }
 
     @Test
-    void 대여금지_기간이_오늘까지면_로그인이_거부된다() {
-        User bannedUser = newUser(LocalDate.now());
-        given(userRepository.findByEmail("user@test.com")).willReturn(Optional.of(bannedUser));
-        given(passwordEncoder.matches("password", bannedUser.getPassword())).willReturn(true);
+    void 대여금지_기간이_오늘까지여도_로그인이_허용된다() {
+        assertLoginAllowed(newUser(LocalDate.now()));
+    }
 
-        assertThatThrownBy(() -> authService.login(new LoginRequest("user@test.com", "password")))
-                .isInstanceOf(AuthException.class)
-                .extracting(exception -> ((AuthException) exception).getStatus())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+    private void assertLoginAllowed(User user) {
+        given(userRepository.findByEmail("user@test.com")).willReturn(Optional.of(user));
+        given(passwordEncoder.matches("password", user.getPassword())).willReturn(true);
+        given(jwtTokenProvider.createAccessToken(user)).willReturn("access-token");
+        given(jwtTokenProvider.createRefreshToken(user)).willReturn("refresh-token");
+        given(jwtTokenProvider.getRefreshTokenValidityMs()).willReturn(1_000L);
+        given(jwtTokenProvider.getAccessTokenValidityMs()).willReturn(1_000L);
+
+        assertThat(authService.login(new LoginRequest("user@test.com", "password")).accessToken())
+                .isEqualTo("access-token");
     }
 
     @Test

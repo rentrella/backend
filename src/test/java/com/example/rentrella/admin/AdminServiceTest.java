@@ -7,6 +7,7 @@ import com.example.rentrella.device.entity.CommandStatus;
 import com.example.rentrella.device.entity.CommandType;
 import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
+import com.example.rentrella.umbrella.entity.LockReason;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.example.rentrella.umbrella.entity.Rental;
@@ -99,5 +100,63 @@ class AdminServiceTest {
         assertThat(result.reviewNote()).isEqualTo("연락 완료");
         assertThat(result.reviewedAt()).isNotNull();
         assertThat(rental.getReturnedAt()).isNull();
+    }
+
+    @Mock com.example.rentrella.device.repository.DeviceRepository devices;
+
+    @Test
+    void 관리자_잠금은_사유를_저장하고_해제하면_비운다() {
+        Umbrella umbrella = new Umbrella(2L, UmbrellaStatus.AVAILABLE);
+        given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(umbrella));
+
+        service.lockUmbrella(2L, true, LockReason.MAINTENANCE, "점검");
+        assertThat(umbrella.getStatus()).isEqualTo(UmbrellaStatus.LOCKED);
+        assertThat(umbrella.getLockReason()).isEqualTo(LockReason.MAINTENANCE);
+        assertThat(umbrella.getLockNote()).isEqualTo("점검");
+
+        service.lockUmbrella(2L, false, null, null);
+        assertThat(umbrella.getStatus()).isEqualTo(UmbrellaStatus.AVAILABLE);
+        assertThat(umbrella.getLockReason()).isNull();
+        assertThat(umbrella.getLockNote()).isNull();
+    }
+
+    @Test
+    void 관리자_잠금에서_사유를_생략하면_ETC로_저장한다() {
+        Umbrella umbrella = new Umbrella(2L, UmbrellaStatus.AVAILABLE);
+        given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(umbrella));
+
+        service.lockUmbrella(2L, true);
+
+        assertThat(umbrella.getLockReason()).isEqualTo(LockReason.ETC);
+    }
+
+    @Test
+    void 전체_잠금은_ALL_LOCKED_사유로_저장한다() {
+        Umbrella available = new Umbrella(1L, UmbrellaStatus.AVAILABLE);
+        Umbrella rented = new Umbrella(2L, UmbrellaStatus.RENTED);
+        given(umbrellas.findAllForUpdate()).willReturn(List.of(available, rented));
+
+        service.lockAll(true);
+
+        assertThat(available.getLockReason()).isEqualTo(LockReason.ALL_LOCKED);
+        assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.RENTED);
+        // 대여 중인 칸은 반납되면 잠기도록 사유만 예약된다
+        assertThat(rented.getLockReason()).isEqualTo(LockReason.ALL_LOCKED);
+
+        rented.lock();
+        assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.LOCKED);
+        assertThat(rented.getLockReason()).isEqualTo(LockReason.ALL_LOCKED);
+    }
+
+    @Test
+    void 전체_잠금을_풀면_예약된_사유도_지운다() {
+        Umbrella rented = new Umbrella(2L, UmbrellaStatus.RENTED);
+        rented.reserveLock(LockReason.ALL_LOCKED);
+        given(umbrellas.findAllForUpdate()).willReturn(List.of(rented));
+
+        service.lockAll(false);
+
+        assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.RENTED);
+        assertThat(rented.getLockReason()).isNull();
     }
 }

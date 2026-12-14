@@ -12,6 +12,8 @@ import com.example.rentrella.umbrella.dto.RentResponse;
 import com.example.rentrella.umbrella.dto.SlotStatusResponse;
 import com.example.rentrella.umbrella.dto.response.MyRentalResponse;
 import com.example.rentrella.umbrella.dto.response.MyUmbrellaStatus;
+import com.example.rentrella.auth.domain.UserRole;
+import com.example.rentrella.umbrella.entity.LockReason;
 import com.example.rentrella.umbrella.entity.Rental;
 import com.example.rentrella.umbrella.entity.RentalLog;
 import com.example.rentrella.umbrella.entity.RentalStatus;
@@ -50,9 +52,36 @@ public class UmbrellaService {
     @Transactional(readOnly = true)
     public List<SlotStatusResponse> slots() {
         return umbrellaRepository.findAll().stream()
-                .map(umbrella -> new SlotStatusResponse(umbrella.getDeviceId(), umbrella.getStatus()))
+                .map(SlotStatusResponse::of)
                 .sorted(java.util.Comparator.comparing(SlotStatusResponse::deviceId))
                 .toList();
+    }
+
+    /** 사용자가 고장·우산 없음 등을 발견했을 때 칸을 잠그고 관리자에게 알린다. 잠금 해제는 관리자만 할 수 있다. */
+    @Transactional
+    public SlotStatusResponse lockSlotByUser(Long userId, Long deviceId, LockReason reason, String note) {
+        if (reason == LockReason.ALL_LOCKED) {
+            throw new IllegalArgumentException("사용할 수 없는 잠금 사유입니다.");
+        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+        Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 우산 칸입니다."));
+        if (umbrella.getStatus() == UmbrellaStatus.RENTED) {
+            throw new IllegalStateException("대여 중인 칸은 잠글 수 없습니다.");
+        }
+        if (umbrella.getStatus() == UmbrellaStatus.LOCKED) {
+            throw new IllegalStateException("이미 잠긴 칸입니다.");
+        }
+        umbrella.lock(reason, note);
+        deviceRepository.findById(deviceId).ifPresent(device -> device.setLocked(true));
+
+        String message = deviceId + "번 칸이 사용자(" + user.getEmail() + ")에 의해 잠겼습니다. 사유: " + reason
+                + (note == null || note.isBlank() ? "" : " (" + note + ")");
+        String eventKey = "slot-locked:" + deviceId + ":" + java.util.UUID.randomUUID();
+        userRepository.findAllByRole(UserRole.ADMIN)
+                .forEach(admin -> notifications.create(admin, "SLOT_LOCKED", message, eventKey + ":" + admin.getId()));
+        return SlotStatusResponse.of(umbrella);
     }
 
     @Transactional
@@ -124,7 +153,7 @@ public class UmbrellaService {
                     LocalDateTime dueAt = rentedAt.plusWeeks(1);
                     MyUmbrellaStatus status = !LocalDateTime.now().isBefore(dueAt)
                             ? MyUmbrellaStatus.OVERDUE : MyUmbrellaStatus.RENTING;
-                    return new MyRentalResponse(true, rental.getUmbrella().getDeviceId(), status,
+                    return new MyRentalResponse(true, rental.getId(), rental.getUmbrella().getDeviceId(), status,
                             rentedAt, dueAt, locked, lockAvailableAt, null, totalCount, availableCount);
                 })
                 .orElseGet(() -> {
@@ -132,7 +161,7 @@ public class UmbrellaService {
                             ? MyUmbrellaStatus.UNAVAILABLE : MyUmbrellaStatus.AVAILABLE;
                     String reason = locked ? "USER_LOCKED"
                             : availableCount == 0 ? "NO_AVAILABLE_UMBRELLA" : null;
-                    return new MyRentalResponse(false, null, status, null, null,
+                    return new MyRentalResponse(false, null, null, status, null, null,
                             locked, lockAvailableAt, reason, totalCount, availableCount);
                 });
     }

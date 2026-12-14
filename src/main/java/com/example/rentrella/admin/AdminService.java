@@ -11,6 +11,7 @@ import com.example.rentrella.device.repository.DeviceRepository;
 import com.example.rentrella.admin.dto.response.RentalLogResponse;
 import com.example.rentrella.inquiry.InquiryService;
 import com.example.rentrella.inquiry.InquiryResponse;
+import com.example.rentrella.umbrella.entity.LockReason;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.example.rentrella.umbrella.repository.RentalRepository;
@@ -96,19 +97,26 @@ public class AdminService {
 
     @Transactional
     public void lockUmbrella(Long deviceId, boolean locked) {
+        lockUmbrella(deviceId, locked, null, null);
+    }
+
+    /** reason을 생략하고 잠그면 ETC로 저장한다. 잠금 해제 시 사유와 메모는 비운다. */
+    @Transactional
+    public void lockUmbrella(Long deviceId, boolean locked, LockReason reason, String note) {
         Umbrella umbrella = umbrellas.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
         if (locked && umbrella.getStatus() == UmbrellaStatus.RENTED) {
             throw new IllegalStateException("대여 중인 칸은 잠글 수 없습니다.");
         }
-        if (locked) umbrella.lock(); else umbrella.unlock();
+        if (locked) umbrella.lock(reason == null ? LockReason.ETC : reason, note); else umbrella.unlock();
         devices.findById(deviceId).ifPresent(device -> device.setLocked(locked));
     }
 
     @Transactional
     public void lockAll(boolean locked) {
         for (Umbrella umbrella : umbrellas.findAllForUpdate()) {
-            if (locked && umbrella.getStatus() == UmbrellaStatus.AVAILABLE) umbrella.lock();
+            if (locked && umbrella.getStatus() == UmbrellaStatus.AVAILABLE) umbrella.lock(LockReason.ALL_LOCKED, null);
+            if (locked && umbrella.getStatus() == UmbrellaStatus.RENTED) umbrella.reserveLock(LockReason.ALL_LOCKED);
             if (!locked) umbrella.unlock();
             devices.findById(umbrella.getDeviceId()).ifPresent(device -> device.setLocked(locked));
         }

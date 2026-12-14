@@ -29,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.security.SecureRandom;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Slf4j
@@ -62,10 +61,7 @@ public class AuthService {
             throw new AuthException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
 
-        if (user.getEndBanned() != null && !user.getEndBanned().isBefore(LocalDate.now())) {
-            throw new AuthException(HttpStatus.FORBIDDEN, "This account is banned until " + user.getEndBanned() + ".");
-        }
-
+        // 대여 금지(endBanned) 계정도 로그인은 허용한다. 대여는 UmbrellaService에서 막는다.
         return issueTokens(user);
     }
 
