@@ -20,6 +20,9 @@ public class Inquiry {
     @Column(nullable = false)
     private LocalDateTime createdAt;
     private LocalDateTime completedAt;
+    @Column(length = 2000)
+    private String answer;
+    private LocalDateTime answeredAt;
 
     public Inquiry(User user, String content) {
         this.user = user;
@@ -30,5 +33,10 @@ public class Inquiry {
     public void complete() {
         if (completedAt != null) throw new IllegalStateException("이미 완료된 문의입니다.");
         completedAt = LocalDateTime.now();
+    }
+
+    public void answer(String answer) {
+        this.answer = answer.trim();
+        this.answeredAt = LocalDateTime.now();
     }
 }

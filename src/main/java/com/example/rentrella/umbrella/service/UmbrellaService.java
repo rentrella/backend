@@ -10,6 +10,8 @@ import com.example.rentrella.device.repository.DeviceCommandRepository;
 import com.example.rentrella.device.repository.DeviceRepository;
 import com.example.rentrella.umbrella.dto.RentResponse;
 import com.example.rentrella.umbrella.dto.SlotStatusResponse;
+import com.example.rentrella.umbrella.dto.response.MyRentalResponse;
+import com.example.rentrella.umbrella.dto.response.MyUmbrellaStatus;
 import com.example.rentrella.umbrella.entity.Rental;
 import com.example.rentrella.umbrella.entity.RentalLog;
 import com.example.rentrella.umbrella.entity.RentalStatus;
@@ -23,6 +25,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -105,14 +109,31 @@ public class UmbrellaService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> myRental(Long userId) {
+    public MyRentalResponse myRental(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+        LocalDate today = LocalDate.now();
+        LocalDate endBanned = user.getEndBanned();
+        boolean locked = endBanned != null && !endBanned.isBefore(today);
+        LocalDateTime lockAvailableAt = locked ? endBanned.plusDays(1).atStartOfDay() : null;
+        long totalCount = umbrellaRepository.count();
+        long availableCount = umbrellaRepository.countByStatus(UmbrellaStatus.AVAILABLE);
         return rentalRepository.findByUserIdAndReturnedAtIsNull(userId)
-                .<Map<String, Object>>map(r -> Map.of("hasRental", true, "deviceId", r.getUmbrella().getDeviceId()))
+                .map(rental -> {
+                    LocalDateTime rentedAt = rental.getRentedAt();
+                    LocalDateTime dueAt = rentedAt.plusWeeks(1);
+                    MyUmbrellaStatus status = !LocalDateTime.now().isBefore(dueAt)
+                            ? MyUmbrellaStatus.OVERDUE : MyUmbrellaStatus.RENTING;
+                    return new MyRentalResponse(true, rental.getUmbrella().getDeviceId(), status,
+                            rentedAt, dueAt, locked, lockAvailableAt, null, totalCount, availableCount);
+                })
                 .orElseGet(() -> {
-                    Map<String, Object> result = new java.util.HashMap<>();
-                    result.put("hasRental", false);
-                    result.put("deviceId", null);
-                    return result;
+                    MyUmbrellaStatus status = locked || availableCount == 0
+                            ? MyUmbrellaStatus.UNAVAILABLE : MyUmbrellaStatus.AVAILABLE;
+                    String reason = locked ? "USER_LOCKED"
+                            : availableCount == 0 ? "NO_AVAILABLE_UMBRELLA" : null;
+                    return new MyRentalResponse(false, null, status, null, null,
+                            locked, lockAvailableAt, reason, totalCount, availableCount);
                 });
     }
 

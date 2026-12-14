@@ -38,20 +38,25 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public List<AlarmResponse> forUser(Long userId) {
-        return notifications.findByUserIdOrderByCreatedAtDesc(userId).stream()
+        return notifications.findByUserIdAndDeletedFalseOrderByCreatedAtDesc(userId).stream()
                 .map(n -> AlarmResponse.of(n, rentalFor(n))).toList();
     }
 
     @Transactional
     public void markRead(Long userId, Long notificationId) {
-        Notification notification = notifications.findByIdAndUserId(notificationId, userId)
+        Notification notification = notifications.findByIdAndUserIdAndDeletedFalse(notificationId, userId)
                 .orElseThrow(() -> new IllegalArgumentException("알림을 찾을 수 없습니다."));
         notification.markRead();
     }
 
     @Transactional
     public void markAllRead(Long userId) {
-        notifications.findByUserIdAndReadFalse(userId).forEach(Notification::markRead);
+        notifications.findByUserIdAndReadFalseAndDeletedFalse(userId).forEach(Notification::markRead);
+    }
+
+    @Transactional
+    public void deleteRead(Long userId) {
+        notifications.findByUserIdAndReadTrueAndDeletedFalse(userId).forEach(Notification::deleteIfRead);
     }
 
     private Rental rentalFor(Notification notification) {
