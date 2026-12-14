@@ -166,7 +166,7 @@ class UmbrellaServiceTest {
         given(umbrellas.findAll()).willReturn(java.util.List.of(rented));
 
         assertThat(service.slots()).containsExactly(
-                new SlotStatusResponse(1L, UmbrellaStatus.RENTED, null, null));
+                new SlotStatusResponse(1L, UmbrellaStatus.RENTED, null, "대여 중입니다."));
     }
 
     @Test
@@ -256,14 +256,27 @@ class UmbrellaServiceTest {
     }
 
     @Test
-    void 칸별_상태에_잠금_사유를_포함한다() {
-        Umbrella locked = new Umbrella(2L, UmbrellaStatus.AVAILABLE);
-        locked.lock(LockReason.NO_UMBRELLA, "우산 없음");
-        given(umbrellas.findAll()).willReturn(java.util.List.of(locked, new Umbrella(1L, UmbrellaStatus.AVAILABLE)));
+    void 칸별_상태는_상태에_맞는_message를_준다() {
+        Umbrella withNote = new Umbrella(2L, UmbrellaStatus.AVAILABLE);
+        withNote.lock(LockReason.BROKEN, "모터 고장, 수리 중");
+        Umbrella withoutNote = new Umbrella(3L, UmbrellaStatus.AVAILABLE);
+        withoutNote.lock(LockReason.NO_UMBRELLA, null);
+        Umbrella renting = new Umbrella(4L, UmbrellaStatus.RENTED);
+        Umbrella overdue = new Umbrella(5L, UmbrellaStatus.RENTED);
+        User hong = User.builder().email("s1@gsm.hs.kr").name("홍길동").build();
+        User kim = User.builder().email("s2@gsm.hs.kr").name("김철수").build();
+        given(umbrellas.findAll()).willReturn(java.util.List.of(
+                overdue, renting, withoutNote, withNote, new Umbrella(1L, UmbrellaStatus.AVAILABLE)));
+        given(rentals.findAllActiveWithUserAndUmbrella()).willReturn(java.util.List.of(
+                new Rental(hong, renting, LocalDateTime.now().minusDays(1)),
+                new Rental(kim, overdue, LocalDateTime.now().minusDays(8))));
 
         assertThat(service.slots()).containsExactly(
-                new SlotStatusResponse(1L, UmbrellaStatus.AVAILABLE, null, null),
-                new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.NO_UMBRELLA, "우산 없음"));
+                new SlotStatusResponse(1L, UmbrellaStatus.AVAILABLE, null, "대여 가능합니다."),
+                new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.BROKEN, "모터 고장, 수리 중"),
+                new SlotStatusResponse(3L, UmbrellaStatus.LOCKED, LockReason.NO_UMBRELLA, "우산이 없어 사용할 수 없어요"),
+                new SlotStatusResponse(4L, UmbrellaStatus.RENTED, null, "홍길동님께서 우산을 사용하고 있어요"),
+                new SlotStatusResponse(5L, UmbrellaStatus.RENTED, null, "김철수님의 반납이 지연되고 있어요"));
     }
 
     @Test

@@ -51,8 +51,12 @@ public class UmbrellaService {
 
     @Transactional(readOnly = true)
     public List<SlotStatusResponse> slots() {
+        LocalDateTime now = LocalDateTime.now();
+        Map<Long, Rental> activeByDeviceId = rentalRepository.findAllActiveWithUserAndUmbrella().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        rental -> rental.getUmbrella().getDeviceId(), rental -> rental, (a, b) -> a));
         return umbrellaRepository.findAll().stream()
-                .map(SlotStatusResponse::of)
+                .map(umbrella -> SlotStatusResponse.of(umbrella, activeByDeviceId.get(umbrella.getDeviceId()), now))
                 .sorted(java.util.Comparator.comparing(SlotStatusResponse::deviceId))
                 .toList();
     }
@@ -81,7 +85,7 @@ public class UmbrellaService {
         String eventKey = "slot-locked:" + deviceId + ":" + java.util.UUID.randomUUID();
         userRepository.findAllByRole(UserRole.ADMIN)
                 .forEach(admin -> notifications.create(admin, "SLOT_LOCKED", message, eventKey + ":" + admin.getId()));
-        return SlotStatusResponse.of(umbrella);
+        return SlotStatusResponse.of(umbrella, null, LocalDateTime.now());
     }
 
     @Transactional
