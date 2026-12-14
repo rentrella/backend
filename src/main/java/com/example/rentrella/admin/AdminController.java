@@ -22,6 +22,7 @@ public class AdminController {
     private final LossReportService lossReportService;
 
     public record InquiryId(@NotNull @Positive Long id) {}
+    public record InquiryAnswer(@NotBlank @Size(max = 2000) String content) {}
     public record SlotLock(@NotNull @Positive Long deviceId, Boolean locked) {}
     public record LockAll(@NotNull Boolean locked) {}
     public record UserLock(@NotNull @Positive Long userId, LocalDate endBanned) {}
@@ -37,6 +38,12 @@ public class AdminController {
     public ResponseEntity<?> completeInquiry(@Valid @RequestBody InquiryId request) {
         service.completeInquiry(request.id());
         return ResponseEntity.ok(Map.of("status", "success"));
+    }
+
+    @PutMapping("/inquiry/{id}/answer")
+    public ResponseEntity<?> answerInquiry(@PathVariable @Positive Long id,
+                                           @Valid @RequestBody InquiryAnswer request) {
+        return ResponseEntity.ok(service.answerInquiry(id, request.content()));
     }
 
     @GetMapping("/umbrella")

@@ -12,6 +12,7 @@ import com.example.rentrella.device.repository.DeviceRepository;
 import com.example.rentrella.umbrella.entity.Rental;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
+import com.example.rentrella.umbrella.dto.response.MyUmbrellaStatus;
 import com.example.rentrella.umbrella.repository.RentalRepository;
 import com.example.rentrella.umbrella.repository.RentalLogRepository;
 import com.example.rentrella.umbrella.repository.UmbrellaRepository;
@@ -22,6 +23,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,6 +45,51 @@ class UmbrellaServiceTest {
 
     private User user() {
         return User.builder().email("s123@gsm.hs.kr").name("학생").build();
+    }
+
+    @Test
+    void 내_대여_조회는_대여와_연체를_구분한다() {
+        User user = user();
+        given(users.findById(3L)).willReturn(Optional.of(user));
+        given(umbrellas.count()).willReturn(10L);
+        given(umbrellas.countByStatus(UmbrellaStatus.AVAILABLE)).willReturn(4L);
+        Rental rental = new Rental(user, new Umbrella(1L, UmbrellaStatus.RENTED), LocalDateTime.now().minusDays(2));
+        given(rentals.findByUserIdAndReturnedAtIsNull(3L)).willReturn(Optional.of(rental));
+
+        var renting = service.myRental(3L);
+        assertThat(renting.status()).isEqualTo(MyUmbrellaStatus.RENTING);
+        assertThat(renting.hasRental()).isTrue();
+        assertThat(renting.deviceId()).isEqualTo(1L);
+        assertThat(renting.dueAt()).isEqualTo(renting.rentedAt().plusWeeks(1));
+        assertThat(renting.totalCount()).isEqualTo(10);
+        assertThat(renting.availableCount()).isEqualTo(4);
+
+        given(rentals.findByUserIdAndReturnedAtIsNull(3L)).willReturn(Optional.of(
+                new Rental(user, new Umbrella(1L, UmbrellaStatus.RENTED), LocalDateTime.now().minusDays(8))));
+        assertThat(service.myRental(3L).status()).isEqualTo(MyUmbrellaStatus.OVERDUE);
+    }
+
+    @Test
+    void 대여가_없으면_가용_우산과_사용자_잠금에_따라_상태를_반환한다() {
+        User user = user();
+        given(users.findById(3L)).willReturn(Optional.of(user));
+        given(umbrellas.countByStatus(UmbrellaStatus.AVAILABLE)).willReturn(2L, 0L, 2L);
+
+        var available = service.myRental(3L);
+        assertThat(available.status()).isEqualTo(MyUmbrellaStatus.AVAILABLE);
+        assertThat(available.unavailableReason()).isNull();
+        assertThat(available.rentedAt()).isNull();
+
+        var empty = service.myRental(3L);
+        assertThat(empty.status()).isEqualTo(MyUmbrellaStatus.UNAVAILABLE);
+        assertThat(empty.unavailableReason()).isEqualTo("NO_AVAILABLE_UMBRELLA");
+
+        user.changeEndBanned(LocalDate.now().plusDays(2));
+        var locked = service.myRental(3L);
+        assertThat(locked.status()).isEqualTo(MyUmbrellaStatus.UNAVAILABLE);
+        assertThat(locked.locked()).isTrue();
+        assertThat(locked.lockAvailableAt()).isEqualTo(user.getEndBanned().plusDays(1).atStartOfDay());
+        assertThat(locked.unavailableReason()).isEqualTo("USER_LOCKED");
     }
 
     @Test

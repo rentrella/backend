@@ -1,12 +1,16 @@
 package com.example.rentrella.umbrella.dto.response;
 
-public record MyRentalResponse(boolean hasRental, Long deviceId) {
+import java.time.LocalDateTime;
 
-    public static MyRentalResponse none() {
-        return new MyRentalResponse(false, null);
-    }
-
-    public static MyRentalResponse of(Long deviceId) {
-        return new MyRentalResponse(true, deviceId);
-    }
-}
+public record MyRentalResponse(
+        boolean hasRental,
+        Long deviceId,
+        MyUmbrellaStatus status,
+        LocalDateTime rentedAt,
+        LocalDateTime dueAt,
+        boolean locked,
+        LocalDateTime lockAvailableAt,
+        String unavailableReason,
+        long totalCount,
+        long availableCount
+) {}

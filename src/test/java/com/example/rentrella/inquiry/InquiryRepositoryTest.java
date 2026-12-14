@@ -30,4 +30,20 @@ class InquiryRepositoryTest {
                 .extracting(Inquiry::getContent)
                 .containsExactlyInAnyOrder(pending.getContent(), recent.getContent());
     }
+
+    @Test
+    void 작성자는_완료_시기와_관계없이_자기_문의와_답변을_조회한다() {
+        User owner = users.save(User.builder().email("owner@gsm.hs.kr").name("작성자").build());
+        User other = users.save(User.builder().email("other@gsm.hs.kr").name("다른 사용자").build());
+        Inquiry answered = new Inquiry(owner, "내 문의");
+        answered.answer("확인했습니다");
+        answered.complete();
+        ReflectionTestUtils.setField(answered, "completedAt", LocalDateTime.now().minusDays(31));
+        inquiries.save(answered);
+        inquiries.save(new Inquiry(other, "다른 사람 문의"));
+        inquiries.flush();
+
+        assertThat(inquiries.findByUserIdOrderByCreatedAtDesc(owner.getId()))
+                .extracting(Inquiry::getAnswer).containsExactly("확인했습니다");
+    }
 }

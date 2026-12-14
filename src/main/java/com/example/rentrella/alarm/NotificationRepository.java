@@ -6,7 +6,8 @@ import java.util.Optional;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
     boolean existsByEventKey(String eventKey);
-    List<Notification> findByUserIdOrderByCreatedAtDesc(Long userId);
-    Optional<Notification> findByIdAndUserId(Long id, Long userId);
-    List<Notification> findByUserIdAndReadFalse(Long userId);
+    List<Notification> findByUserIdAndDeletedFalseOrderByCreatedAtDesc(Long userId);
+    Optional<Notification> findByIdAndUserIdAndDeletedFalse(Long id, Long userId);
+    List<Notification> findByUserIdAndReadFalseAndDeletedFalse(Long userId);
+    List<Notification> findByUserIdAndReadTrueAndDeletedFalse(Long userId);
 }

@@ -25,12 +25,26 @@ public class InquiryService {
     }
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> visible() {
+    public List<InquiryResponse> visible() {
         return inquiries.findByCompletedAtIsNullOrCompletedAtAfterOrderByCreatedAtDesc(LocalDateTime.now().minusDays(30))
-                .stream().map(i -> Map.<String, Object>of(
-                        "id", i.getId(), "userId", i.getUser().getId(),
-                        "content", i.getContent(), "createdAt", i.getCreatedAt(),
-                        "completed", i.getCompletedAt() != null)).toList();
+                .stream().map(InquiryResponse::of).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<InquiryResponse> forUser(Long userId) {
+        return inquiries.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .map(InquiryResponse::of).toList();
+    }
+
+    @Transactional
+    public InquiryResponse answer(Long id, String content) {
+        Inquiry inquiry = inquiries.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("문의를 찾을 수 없습니다."));
+        if (content.trim().equals(inquiry.getAnswer())) return InquiryResponse.of(inquiry);
+        inquiry.answer(content);
+        notifications.create(inquiry.getUser(), "INQUIRY_ANSWERED", "문의에 답변이 등록되었습니다.",
+                "inquiry-answer:" + id + ":" + java.util.UUID.randomUUID());
+        return InquiryResponse.of(inquiry);
     }
 
     @Transactional

@@ -40,6 +40,12 @@ public class AlarmController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/alarm/read")
+    public ResponseEntity<Void> deleteRead(@AuthenticationPrincipal AuthenticatedUser user) {
+        notifications.deleteRead(user.id());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/alarm/push-tokens")
     public ResponseEntity<?> registerPushToken(@AuthenticationPrincipal AuthenticatedUser user,
                                                @Valid @RequestBody PushTokenRequest request) {
