@@ -51,7 +51,8 @@ class AdminSlotLockAccessTest {
 
         mvc.perform(lockRequest(deviceId).header(HttpHeaders.AUTHORIZATION, bearer(admin)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("LOCKED"));
+                .andExpect(jsonPath("$.status").value("LOCKED"))
+                .andExpect(jsonPath("$.message").value("고장으로 사용할 수 없어요"));
         assertThat(umbrellas.findByDeviceId(deviceId).orElseThrow().getStatus())
                 .isEqualTo(UmbrellaStatus.LOCKED);
     }

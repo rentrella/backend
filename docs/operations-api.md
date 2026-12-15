@@ -7,6 +7,7 @@
 - `GET /umbrella/slots`: 모든 칸의 `deviceId`와 `status`(`AVAILABLE`, `RENTED`, `LOCKED`)를 반환합니다. 이 값은 서버 DB의 현재 상태이며 기기의 실물 상태를 실시간으로 확인한 값은 아닙니다.
 - `lockReason`과 `lockNote`는 잠금 사유와 메모입니다. 대여 중인 칸에는 `rentalStatus`와 표시용 `rentalMessage`가 추가됩니다.
 - `rentalStatus`는 기한이 지난 미반납 대여면 `OVERDUE`, 그 외에는 로그인한 사용자 본인의 대여면 `RENTED_BY_ME`, 다른 사용자면 `RENTED_BY_OTHER`입니다. 활성 대여 기록을 찾을 수 없는 대여 중 칸은 `RENTED`로 표시합니다. 대여 중이 아닌 칸의 두 대여 필드는 `null`입니다.
+- `message`는 모든 칸에 표시할 안내 문구입니다. 잠긴 칸은 입력된 메모 또는 잠금 사유별 기본 문구를, 대여 중인 칸은 본인·타인의 대여 여부나 연체 여부에 따른 문구를 반환합니다. 대여자의 이름은 응답에 포함하지 않습니다.
 - `POST /umbrella/slots/{deviceId}/lock`: 관리자만 `reason`과 선택 항목인 `note`를 보내 특정 칸을 잠글 수 있습니다. 일반 사용자에게는 `403 Forbidden`을 반환합니다.
 - `PATCH /admin/lock/umbrella`: 관리자가 `{ "deviceId": 1, "locked": false }`를 보내 칸 잠금을 해제합니다.
 

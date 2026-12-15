@@ -61,7 +61,10 @@ class UmbrellaServiceTest {
                 slotRental(3L, null, now.minusDays(8)));
         given(rentals.findActiveSlotRentals()).willReturn(activeRentals);
 
-        assertThat(service.slots(3L)).containsExactly(
+        var slots = service.slots(3L);
+        assertThat(slots).extracting(SlotStatusResponse::message).containsExactly(
+                "내가 대여 중입니다.", "다른 사용자가 대여 중입니다.", "반납 기한이 지났습니다.");
+        assertThat(slots).containsExactly(
                 new SlotStatusResponse(1L, UmbrellaStatus.RENTED, null, null,
                         SlotStatusResponse.RentalStatus.RENTED_BY_ME, "내가 대여 중입니다."),
                 new SlotStatusResponse(2L, UmbrellaStatus.RENTED, null, null,
