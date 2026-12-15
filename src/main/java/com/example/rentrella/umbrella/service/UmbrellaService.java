@@ -1,6 +1,7 @@
 package com.example.rentrella.umbrella.service;
 
 import com.example.rentrella.auth.domain.User;
+import com.example.rentrella.auth.exception.AuthException;
 import com.example.rentrella.alarm.NotificationService;
 import com.example.rentrella.auth.repository.UserRepository;
 import com.example.rentrella.device.entity.CommandStatus;
@@ -24,6 +25,7 @@ import com.example.rentrella.umbrella.repository.RentalRepository.ActiveSlotRent
 import com.example.rentrella.umbrella.repository.RentalLogRepository;
 import com.example.rentrella.umbrella.repository.UmbrellaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
@@ -77,14 +79,15 @@ public class UmbrellaService {
                 : SlotStatusResponse.RentalStatus.RENTED_BY_OTHER;
     }
 
-    /** 사용자가 고장·우산 없음 등을 발견했을 때 칸을 잠그고 관리자에게 알린다. 잠금 해제는 관리자만 할 수 있다. */
+    /** 관리자가 칸을 잠그고 운영 알림을 남긴다. */
     @Transactional
-    public SlotStatusResponse lockSlotByUser(Long userId, Long deviceId, LockReason reason, String note) {
+    public SlotStatusResponse lockSlotByAdmin(Long adminId, Long deviceId, LockReason reason, String note) {
+        User operator = userRepository.findById(adminId)
+                .filter(user -> user.getRole() == UserRole.ADMIN)
+                .orElseThrow(() -> new AuthException(HttpStatus.FORBIDDEN, "관리자만 우산 칸을 잠글 수 있습니다."));
         if (reason == LockReason.ALL_LOCKED) {
             throw new IllegalArgumentException("사용할 수 없는 잠금 사유입니다.");
         }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
         Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 우산 칸입니다."));
         if (umbrella.getStatus() == UmbrellaStatus.RENTED) {
@@ -96,7 +99,7 @@ public class UmbrellaService {
         umbrella.lock(reason, note);
         deviceRepository.findById(deviceId).ifPresent(device -> device.setLocked(true));
 
-        String message = deviceId + "번 칸이 사용자(" + user.getEmail() + ")에 의해 잠겼습니다. 사유: " + reason
+        String message = deviceId + "번 칸이 관리자(" + operator.getEmail() + ")에 의해 잠겼습니다. 사유: " + reason
                 + (note == null || note.isBlank() ? "" : " (" + note + ")");
         String eventKey = "slot-locked:" + deviceId + ":" + java.util.UUID.randomUUID();
         userRepository.findAllByRole(UserRole.ADMIN)

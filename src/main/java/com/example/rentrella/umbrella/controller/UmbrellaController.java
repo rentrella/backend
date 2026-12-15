@@ -34,7 +34,7 @@ public class UmbrellaController {
     public ResponseEntity<?> lockSlot(@AuthenticationPrincipal AuthenticatedUser user,
                                       @PathVariable @Positive Long deviceId,
                                       @Valid @RequestBody SlotLockRequest request) {
-        return ResponseEntity.ok(umbrellaService.lockSlotByUser(user.id(), deviceId, request.reason(), request.note()));
+        return ResponseEntity.ok(umbrellaService.lockSlotByAdmin(user.id(), deviceId, request.reason(), request.note()));
     }
 
     @PostMapping("/loss-reports")
