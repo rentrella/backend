@@ -3,13 +3,24 @@ package com.example.rentrella.device.repository;
 import com.example.rentrella.device.entity.CommandStatus;
 import com.example.rentrella.device.entity.DeviceCommand;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.List;
 
 public interface DeviceCommandRepository extends JpaRepository<DeviceCommand, Long> {
 
-    Optional<DeviceCommand> findFirstByDeviceIdAndStatusOrderByIdAsc(Long deviceId, CommandStatus status);
+    /** 지금 기기에 전달할 수 있는 가장 오래된 대기 명령. 예약 시각이 안 된 명령은 제외한다. */
+    @Query("""
+            select c from DeviceCommand c
+            where c.deviceId = :deviceId
+              and c.status = com.example.rentrella.device.entity.CommandStatus.PENDING
+              and (c.availableAt is null or c.availableAt <= :now)
+            order by c.id asc
+            limit 1
+            """)
+    Optional<DeviceCommand> findNextDeliverable(Long deviceId, LocalDateTime now);
 
     List<DeviceCommand> findAllByDeviceIdAndStatus(Long deviceId, CommandStatus status);
 }
