@@ -1,53 +1,56 @@
 package com.example.rentrella.umbrella.dto;
 
 import com.example.rentrella.umbrella.entity.LockReason;
-import com.example.rentrella.umbrella.entity.Rental;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
-import java.time.LocalDateTime;
+public record SlotStatusResponse(Long deviceId, UmbrellaStatus status, LockReason lockReason, String lockNote,
+                                 RentalStatus rentalStatus, String rentalMessage) {
 
-/**
- * 우산 칸 하나의 상태. message는 상태와 상관없이 화면에 그대로 표시할 문장이다.
- * lockReason은 잠긴 칸에서만 값이 있다(아이콘 등 구분용).
- */
-public record SlotStatusResponse(Long deviceId, UmbrellaStatus status, LockReason lockReason, String message) {
+    public enum RentalStatus {
+        RENTED("대여 중입니다."),
+        RENTED_BY_ME("내가 대여 중입니다."),
+        RENTED_BY_OTHER("다른 사용자가 대여 중입니다."),
+        OVERDUE("반납 기한이 지났습니다.");
 
-    private static final String AVAILABLE_MESSAGE = "대여 가능합니다.";
+        private final String message;
 
-    /**
-     * @param rental 이 칸의 반납 전 대여. 대여 중이 아니면 null.
-     */
-    public static SlotStatusResponse of(Umbrella umbrella, Rental rental, LocalDateTime now) {
-        UmbrellaStatus status = umbrella.getStatus();
-        if (status == UmbrellaStatus.LOCKED) {
-            return new SlotStatusResponse(umbrella.getDeviceId(), status, umbrella.getLockReason(), lockedMessage(umbrella));
+        RentalStatus(String message) {
+            this.message = message;
         }
-        if (status == UmbrellaStatus.RENTED) {
-            return new SlotStatusResponse(umbrella.getDeviceId(), status, null, rentedMessage(rental, now));
-        }
-        return new SlotStatusResponse(umbrella.getDeviceId(), status, null, AVAILABLE_MESSAGE);
     }
 
-    private static String rentedMessage(Rental rental, LocalDateTime now) {
-        if (rental == null) return "대여 중입니다.";
-        String name = rental.getUser().getName();
-        boolean overdue = !now.isBefore(rental.getRentedAt().plusWeeks(1));
-        return overdue ? name + "님의 반납이 지연되고 있어요" : name + "님께서 우산을 사용하고 있어요";
+    @JsonProperty("message")
+    public String message() {
+        return switch (status) {
+            case AVAILABLE -> "대여 가능합니다.";
+            case RENTED -> rentalMessage == null ? "대여 중입니다." : rentalMessage;
+            case LOCKED -> lockedMessage();
+        };
     }
 
-    /** 잠글 때 입력한 메모가 있으면 그대로, 없으면 사유별 기본 문구. */
-    private static String lockedMessage(Umbrella umbrella) {
-        String note = umbrella.getLockNote();
-        if (note != null && !note.isBlank()) return note;
-        LockReason reason = umbrella.getLockReason();
-        if (reason == null) return "사용할 수 없는 칸이에요";
-        return switch (reason) {
+    private String lockedMessage() {
+        if (lockNote != null && !lockNote.isBlank()) return lockNote;
+        if (lockReason == null) return "사용할 수 없는 칸이에요";
+        return switch (lockReason) {
             case BROKEN -> "고장으로 사용할 수 없어요";
             case NO_UMBRELLA -> "우산이 없어 사용할 수 없어요";
             case MAINTENANCE -> "점검 중이라 사용할 수 없어요";
             case ALL_LOCKED -> "현재 모든 칸이 잠겨 있어요";
             case ETC -> "사용할 수 없는 칸이에요";
         };
+    }
+
+    public static SlotStatusResponse of(Umbrella umbrella) {
+        return of(umbrella, null);
+    }
+
+    public static SlotStatusResponse of(Umbrella umbrella, RentalStatus rentalStatus) {
+        // 대여 중인 칸에 예약된 잠금 사유는 실제로 잠기기 전까지 노출하지 않는다.
+        boolean locked = umbrella.getStatus() == UmbrellaStatus.LOCKED;
+        return new SlotStatusResponse(umbrella.getDeviceId(), umbrella.getStatus(),
+                locked ? umbrella.getLockReason() : null, locked ? umbrella.getLockNote() : null,
+                rentalStatus, rentalStatus == null ? null : rentalStatus.message);
     }
 }

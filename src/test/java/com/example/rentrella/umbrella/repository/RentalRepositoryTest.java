@@ -22,28 +22,17 @@ class RentalRepositoryTest {
         Umbrella umbrella = umbrellas.save(new Umbrella(5L, UmbrellaStatus.RENTED));
         Rental rental = rentals.save(new Rental(user, umbrella));
         assertThat(rentals.findByUserIdAndReturnedAtIsNull(user.getId())).isPresent();
+        assertThat(rentals.findActiveSlotRentals()).singleElement().satisfies(active -> {
+            assertThat(active.getDeviceId()).isEqualTo(umbrella.getDeviceId());
+            assertThat(active.getUserId()).isEqualTo(user.getId());
+            assertThat(active.getRentedAt()).isNotNull();
+        });
 
         rental.complete();
         rentals.flush();
 
         assertThat(rentals.findByUserIdAndReturnedAtIsNull(user.getId())).isEmpty();
+        assertThat(rentals.findActiveSlotRentals()).isEmpty();
         assertThat(rentals.countByUserId(user.getId())).isEqualTo(1);
-    }
-
-    @Test
-    void 반납_전_대여만_사용자와_칸을_함께_조회한다() {
-        User renter = users.save(User.builder().email("s1@gsm.hs.kr").name("홍길동").build());
-        User returned = users.save(User.builder().email("s2@gsm.hs.kr").name("김철수").build());
-        Umbrella active = umbrellas.save(new Umbrella(1L, UmbrellaStatus.RENTED));
-        Umbrella done = umbrellas.save(new Umbrella(2L, UmbrellaStatus.AVAILABLE));
-        rentals.save(new Rental(renter, active));
-        rentals.save(new Rental(returned, done)).complete();
-        rentals.flush();
-
-        var result = rentals.findAllActiveWithUserAndUmbrella();
-
-        assertThat(result).hasSize(1);
-        assertThat(result.getFirst().getUser().getName()).isEqualTo("홍길동");
-        assertThat(result.getFirst().getUmbrella().getDeviceId()).isEqualTo(1L);
     }
 }
