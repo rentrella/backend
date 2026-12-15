@@ -175,7 +175,7 @@ public class AuthService {
 
     private void verifyEmailCode(String email, String code, EmailVerificationPurpose purpose) {
         EmailVerificationCode verificationCode = emailVerificationCodeRepository
-                .findWithLockTopByEmailAndPurposeOrderByCreatedAtDesc(email, purpose)
+                .findFirstByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, purpose)
                 .orElseThrow(() -> new AuthException(HttpStatus.BAD_REQUEST, "Email verification code not found."));
 
         if (!verificationCode.isValid(Sha256Hash.value(code), emailCodeMaxFailedAttempts)) {
