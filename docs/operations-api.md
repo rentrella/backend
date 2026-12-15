@@ -5,6 +5,8 @@
 ## 칸별 상태
 
 - `GET /umbrella/slots`: 모든 칸의 `deviceId`와 `status`(`AVAILABLE`, `RENTED`, `LOCKED`)를 반환합니다. 이 값은 서버 DB의 현재 상태이며 기기의 실물 상태를 실시간으로 확인한 값은 아닙니다.
+- `POST /umbrella/slots/{deviceId}/lock`: 관리자만 `reason`과 선택 항목인 `note`를 보내 특정 칸을 잠글 수 있습니다. 일반 사용자에게는 `403 Forbidden`을 반환합니다.
+- `PATCH /admin/lock/umbrella`: 관리자가 `{ "deviceId": 1, "locked": false }`를 보내 칸 잠금을 해제합니다.
 
 ## 연체 관리
 
