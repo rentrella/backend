@@ -3,6 +3,7 @@ package com.example.rentrella.umbrella.service;
 import com.example.rentrella.umbrella.dto.LossReportRequest;
 import com.example.rentrella.umbrella.dto.LossReportResponse;
 import com.example.rentrella.umbrella.entity.LossReport;
+import com.example.rentrella.umbrella.entity.LossReportCategory;
 import com.example.rentrella.umbrella.entity.LossReportStatus;
 import com.example.rentrella.umbrella.repository.LossReportRepository;
 import com.example.rentrella.umbrella.repository.RentalRepository;
@@ -23,10 +24,11 @@ public class LossReportService {
                 .orElseThrow(() -> new IllegalArgumentException("대여 내역을 찾을 수 없습니다."));
         if (!rental.getUser().getId().equals(userId)) throw new IllegalArgumentException("본인의 대여만 신고할 수 있습니다.");
         if (rental.getReturnedAt() != null) throw new IllegalStateException("반납된 대여는 분실 신고할 수 없습니다.");
-        if (reports.existsByRentalIdAndStatusNot(rental.getId(), LossReportStatus.RESOLVED)) {
+        if (reports.existsByRentalIdAndCategoryAndStatusNot(rental.getId(), request.category(), LossReportStatus.RESOLVED)) {
             throw new IllegalStateException("처리 중인 분실 신고가 이미 있습니다.");
         }
-        return LossReportResponse.of(reports.save(new LossReport(rental, rental.getUser(), request.description().trim())));
+        var report = new LossReport(rental, rental.getUser(), request.description().trim(), request.category());
+        return LossReportResponse.of(reports.save(report));
     }
 
     @Transactional(readOnly = true)
@@ -35,8 +37,11 @@ public class LossReportService {
     }
 
     @Transactional(readOnly = true)
-    public List<LossReportResponse> all() {
-        return reports.findAllByOrderByCreatedAtDesc().stream().map(LossReportResponse::of).toList();
+    public List<LossReportResponse> all(LossReportCategory category) {
+        var results = category == null
+                ? reports.findAllByOrderByCreatedAtDesc()
+                : reports.findByCategoryOrderByCreatedAtDesc(category);
+        return results.stream().map(LossReportResponse::forAdmin).toList();
     }
 
     @Transactional
@@ -44,6 +49,6 @@ public class LossReportService {
         LossReport report = reports.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("분실 신고를 찾을 수 없습니다."));
         report.updateStatus(status, note);
-        return LossReportResponse.of(report);
+        return LossReportResponse.forAdmin(report);
     }
 }

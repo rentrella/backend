@@ -13,6 +13,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import java.time.LocalDateTime;
 
 @Entity
@@ -30,6 +31,10 @@ public class LossReport {
     private String description;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
+    @ColumnDefault("'UMBRELLA'")
+    private LossReportCategory category;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
     private LossReportStatus status = LossReportStatus.OPEN;
     @Column(length = 1000)
     private String resolutionNote;
@@ -37,10 +42,11 @@ public class LossReport {
     private LocalDateTime createdAt;
     private LocalDateTime resolvedAt;
 
-    public LossReport(Rental rental, User reporter, String description) {
+    public LossReport(Rental rental, User reporter, String description, LossReportCategory category) {
         this.rental = rental;
         this.reporter = reporter;
         this.description = description;
+        this.category = category;
         this.createdAt = LocalDateTime.now();
     }
 

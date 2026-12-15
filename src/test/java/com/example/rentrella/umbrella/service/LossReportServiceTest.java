@@ -3,6 +3,7 @@ package com.example.rentrella.umbrella.service;
 import com.example.rentrella.auth.domain.User;
 import com.example.rentrella.umbrella.dto.LossReportRequest;
 import com.example.rentrella.umbrella.entity.LossReport;
+import com.example.rentrella.umbrella.entity.LossReportCategory;
 import com.example.rentrella.umbrella.entity.LossReportStatus;
 import com.example.rentrella.umbrella.entity.Rental;
 import com.example.rentrella.umbrella.entity.Umbrella;
@@ -34,10 +35,10 @@ class LossReportServiceTest {
         Rental rental = rental();
         given(rentals.findByIdForUpdate(3L)).willReturn(Optional.of(rental));
 
-        assertThatThrownBy(() -> service.report(8L, new LossReportRequest(3L, "분실")))
+        assertThatThrownBy(() -> service.report(8L, new LossReportRequest(3L, "분실", null)))
                 .isInstanceOf(IllegalArgumentException.class);
         rental.complete();
-        assertThatThrownBy(() -> service.report(7L, new LossReportRequest(3L, "분실")))
+        assertThatThrownBy(() -> service.report(7L, new LossReportRequest(3L, "분실", null)))
                 .isInstanceOf(IllegalStateException.class);
         verify(reports, never()).save(any());
     }
@@ -46,20 +47,20 @@ class LossReportServiceTest {
     void 중복_신고를_막고_관리자가_신고를_처리한다() {
         Rental rental = rental();
         given(rentals.findByIdForUpdate(3L)).willReturn(Optional.of(rental));
-        given(reports.existsByRentalIdAndStatusNot(3L, LossReportStatus.RESOLVED))
+        given(reports.existsByRentalIdAndCategoryAndStatusNot(3L, LossReportCategory.UMBRELLA, LossReportStatus.RESOLVED))
                 .willReturn(true, false);
 
-        assertThatThrownBy(() -> service.report(7L, new LossReportRequest(3L, "분실")))
+        assertThatThrownBy(() -> service.report(7L, new LossReportRequest(3L, "분실", null)))
                 .isInstanceOf(IllegalStateException.class);
         given(reports.save(any(LossReport.class))).willAnswer(invocation -> {
             LossReport report = invocation.getArgument(0);
             ReflectionTestUtils.setField(report, "id", 4L);
             return report;
         });
-        var created = service.report(7L, new LossReportRequest(3L, "  분실  "));
+        var created = service.report(7L, new LossReportRequest(3L, "  분실  ", null));
         assertThat(created.description()).isEqualTo("분실");
 
-        LossReport report = new LossReport(rental, rental.getUser(), "분실");
+        LossReport report = new LossReport(rental, rental.getUser(), "분실", LossReportCategory.UMBRELLA);
         ReflectionTestUtils.setField(report, "id", 4L);
         given(reports.findById(4L)).willReturn(Optional.of(report));
         var resolved = service.update(4L, LossReportStatus.RESOLVED, "회수 완료");

@@ -16,9 +16,9 @@
 
 ## 분실 신고
 
-- `POST /umbrella/loss-reports`: `{ "rentalId": 1, "description": "분실 경위" }`로 본인의 진행 중인 대여를 신고합니다. 처리 중인 신고가 이미 있으면 거절합니다.
+- `POST /umbrella/loss-reports`: `{ "rentalId": 1, "category": "KEY", "description": "분실 경위" }`로 본인의 진행 중인 대여를 신고합니다. `category`는 우산(`UMBRELLA`) 또는 키(`KEY`)입니다. 생략하거나 기존 기록이면 `UMBRELLA`로 처리합니다. 한 대여에서 처리 중인 신고는 종류별로 하나씩 접수할 수 있습니다.
 - `GET /umbrella/loss-reports/me`: 본인의 신고와 처리 상태를 조회합니다.
-- `GET /admin/umbrella/loss-reports`: 관리자가 전체 신고를 조회합니다.
+- `GET /admin/umbrella/loss-reports`: 관리자가 전체 신고를 조회합니다. `?category=UMBRELLA` 또는 `?category=KEY`로 필터할 수 있습니다. 관리자 조회 및 상태 변경 응답에는 `reporter.name`, `reporter.studentNumber`, `reporter.email`이 포함됩니다. 학번 정보가 없는 계정은 `studentNumber`가 `null`입니다.
 - `PATCH /admin/umbrella/loss-reports/{id}`: `{ "status": "IN_PROGRESS", "note": "확인 중" }` 또는 `{ "status": "RESOLVED", "note": "처리 내용" }`으로 상태를 변경합니다. 종결할 때는 사유가 필요합니다. 신고 처리 상태 변경은 대여를 반납 처리하지 않습니다.
 
 ## 푸시 알림

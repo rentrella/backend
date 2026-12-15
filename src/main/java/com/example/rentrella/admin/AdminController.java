@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.Map;
 import com.example.rentrella.umbrella.entity.LockReason;
+import com.example.rentrella.umbrella.entity.LossReportCategory;
 import com.example.rentrella.umbrella.entity.LossReportStatus;
 import com.example.rentrella.umbrella.service.LossReportService;
 import jakarta.validation.constraints.Size;
@@ -70,7 +71,9 @@ public class AdminController {
     }
 
     @GetMapping("/umbrella/loss-reports")
-    public ResponseEntity<?> lossReports() { return ResponseEntity.ok(lossReportService.all()); }
+    public ResponseEntity<?> lossReports(@RequestParam(required = false) LossReportCategory category) {
+        return ResponseEntity.ok(lossReportService.all(category));
+    }
 
     @PatchMapping("/umbrella/loss-reports/{id}")
     public ResponseEntity<?> updateLossReport(@PathVariable @Positive Long id,
