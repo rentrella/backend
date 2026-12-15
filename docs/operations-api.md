@@ -11,6 +11,15 @@
 - `POST /umbrella/slots/{deviceId}/lock`: 관리자만 `reason`과 선택 항목인 `note`를 보내 특정 칸을 잠글 수 있습니다. 일반 사용자에게는 `403 Forbidden`을 반환합니다.
 - `PATCH /admin/lock/umbrella`: 관리자가 `{ "deviceId": 1, "locked": false }`를 보내 칸 잠금을 해제합니다.
 
+## 기기 명령과 자동 닫힘
+
+- `GET /api/commands/latest?deviceId=1`: 기기가 처리할 명령을 조회합니다. `type`은 `RENT`, `RETURN`, `OPEN`, `CLOSE` 중 하나입니다.
+- 기기가 `RENT` 명령의 완료를 보고하면 서버가 60초 뒤에 전달할 `CLOSE` 명령을 예약합니다. 기기는 `CLOSE`를 받으면 칸을 닫고, 다른 명령과 같이 `POST /api/commands/{commandId}/complete`로 완료를 보고합니다.
+- `RENT`의 완료는 칸을 연 직후에 보고해야 합니다. 보고 시점부터 60초를 셉니다.
+- 60초 안에 같은 칸에 반납이나 관리자 열기 요청이 오면 예약된 `CLOSE`는 취소됩니다.
+- 실제로 닫히는 시각은 60초가 지난 뒤 기기가 처음 명령을 조회하는 때입니다.
+- 시간은 환경 변수 `AUTO_CLOSE_SECONDS`로 바꿀 수 있고, `0`이면 자동 닫힘을 끕니다. `CLOSE`를 처리하지 못하는 기기가 있으면 `0`으로 두고 배포하세요.
+
 ## 연체 관리
 
 - `GET /admin/rentals/overdue`: 반납되지 않고 대여 후 7일이 지난 건의 대여 ID, 사용자 ID, 학번, 칸 ID, 대여 시각, 연체 시작 시각, 연체 분, 관리자 확인 시각·메모를 반환합니다.
