@@ -220,16 +220,16 @@ class UmbrellaServiceTest {
     }
 
     @Test
-    void 사용자가_칸을_잠그면_사유가_저장되고_관리자에게_알린다() {
+    void 관리자가_칸을_잠그면_사유가_저장되고_관리자에게_알린다() {
         Umbrella umbrella = new Umbrella(2L, UmbrellaStatus.AVAILABLE);
         Device device = new Device();
         User admin = admin();
-        given(users.findById(3L)).willReturn(Optional.of(user()));
+        given(users.findById(99L)).willReturn(Optional.of(admin));
         given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(umbrella));
         given(devices.findById(2L)).willReturn(Optional.of(device));
         given(users.findAllByRole(com.example.rentrella.auth.domain.UserRole.ADMIN)).willReturn(java.util.List.of(admin));
 
-        var result = service.lockSlotByUser(3L, 2L, LockReason.BROKEN, "모터 고장");
+        var result = service.lockSlotByAdmin(99L, 2L, LockReason.BROKEN, "모터 고장");
 
         assertThat(result).isEqualTo(new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.BROKEN, "모터 고장"));
         assertThat(device.isLocked()).isTrue();
@@ -238,20 +238,21 @@ class UmbrellaServiceTest {
     }
 
     @Test
-    void 사용자는_대여_중이거나_이미_잠긴_칸을_잠글_수_없다() {
-        given(users.findById(3L)).willReturn(Optional.of(user()));
+    void 관리자도_대여_중이거나_이미_잠긴_칸을_잠글_수_없다() {
+        given(users.findById(99L)).willReturn(Optional.of(admin()));
         given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(new Umbrella(2L, UmbrellaStatus.RENTED)));
-        assertThatThrownBy(() -> service.lockSlotByUser(3L, 2L, LockReason.BROKEN, null))
+        assertThatThrownBy(() -> service.lockSlotByAdmin(99L, 2L, LockReason.BROKEN, null))
                 .isInstanceOf(IllegalStateException.class);
 
         given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(new Umbrella(2L, UmbrellaStatus.LOCKED)));
-        assertThatThrownBy(() -> service.lockSlotByUser(3L, 2L, LockReason.BROKEN, null))
+        assertThatThrownBy(() -> service.lockSlotByAdmin(99L, 2L, LockReason.BROKEN, null))
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
-    void 사용자는_전체잠금_사유를_쓸_수_없다() {
-        assertThatThrownBy(() -> service.lockSlotByUser(3L, 2L, LockReason.ALL_LOCKED, null))
+    void 개별_칸을_잠글_때_전체잠금_사유를_쓸_수_없다() {
+        given(users.findById(99L)).willReturn(Optional.of(admin()));
+        assertThatThrownBy(() -> service.lockSlotByAdmin(99L, 2L, LockReason.ALL_LOCKED, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
