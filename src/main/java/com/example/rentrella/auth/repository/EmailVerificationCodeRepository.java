@@ -15,7 +15,7 @@ public interface EmailVerificationCodeRepository extends JpaRepository<EmailVeri
     );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<EmailVerificationCode> findWithLockTopByEmailAndPurposeOrderByCreatedAtDesc(
+    Optional<EmailVerificationCode> findFirstByEmailAndPurposeOrderByCreatedAtDescIdDesc(
             String email,
             EmailVerificationPurpose purpose
     );

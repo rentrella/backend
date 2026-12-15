@@ -1,6 +1,7 @@
 package com.example.rentrella.umbrella.service;
 
 import com.example.rentrella.auth.domain.User;
+import com.example.rentrella.auth.exception.AuthException;
 import com.example.rentrella.alarm.NotificationService;
 import com.example.rentrella.auth.repository.UserRepository;
 import com.example.rentrella.device.entity.CommandStatus;
@@ -20,11 +21,14 @@ import com.example.rentrella.umbrella.entity.RentalStatus;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.example.rentrella.umbrella.repository.RentalRepository;
+import com.example.rentrella.umbrella.repository.RentalRepository.ActiveSlotRental;
 import com.example.rentrella.umbrella.repository.RentalLogRepository;
 import com.example.rentrella.umbrella.repository.UmbrellaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.time.LocalDate;
@@ -50,21 +54,40 @@ public class UmbrellaService {
     }
 
     @Transactional(readOnly = true)
-    public List<SlotStatusResponse> slots() {
-        return umbrellaRepository.findAll().stream()
-                .map(SlotStatusResponse::of)
+    public List<SlotStatusResponse> slots(Long viewerId) {
+        List<Umbrella> slots = umbrellaRepository.findAll();
+        Map<Long, ActiveSlotRental> activeRentals = new HashMap<>();
+        if (slots.stream().anyMatch(slot -> slot.getStatus() == UmbrellaStatus.RENTED)) {
+            rentalRepository.findActiveSlotRentals()
+                    .forEach(rental -> activeRentals.putIfAbsent(rental.getDeviceId(), rental));
+        }
+        LocalDateTime overdueCutoff = LocalDateTime.now().minusWeeks(1);
+        return slots.stream()
+                .map(slot -> SlotStatusResponse.of(slot, slotRentalStatus(
+                        slot, activeRentals.get(slot.getDeviceId()), viewerId, overdueCutoff)))
                 .sorted(java.util.Comparator.comparing(SlotStatusResponse::deviceId))
                 .toList();
     }
 
-    /** 사용자가 고장·우산 없음 등을 발견했을 때 칸을 잠그고 관리자에게 알린다. 잠금 해제는 관리자만 할 수 있다. */
+    private SlotStatusResponse.RentalStatus slotRentalStatus(
+            Umbrella slot, ActiveSlotRental rental, Long viewerId, LocalDateTime overdueCutoff) {
+        if (slot.getStatus() != UmbrellaStatus.RENTED) return null;
+        if (rental == null) return SlotStatusResponse.RentalStatus.RENTED;
+        if (!rental.getRentedAt().isAfter(overdueCutoff)) return SlotStatusResponse.RentalStatus.OVERDUE;
+        return rental.getUserId().equals(viewerId)
+                ? SlotStatusResponse.RentalStatus.RENTED_BY_ME
+                : SlotStatusResponse.RentalStatus.RENTED_BY_OTHER;
+    }
+
+    /** 관리자가 칸을 잠그고 운영 알림을 남긴다. */
     @Transactional
-    public SlotStatusResponse lockSlotByUser(Long userId, Long deviceId, LockReason reason, String note) {
+    public SlotStatusResponse lockSlotByAdmin(Long adminId, Long deviceId, LockReason reason, String note) {
+        User operator = userRepository.findById(adminId)
+                .filter(user -> user.getRole() == UserRole.ADMIN)
+                .orElseThrow(() -> new AuthException(HttpStatus.FORBIDDEN, "관리자만 우산 칸을 잠글 수 있습니다."));
         if (reason == LockReason.ALL_LOCKED) {
             throw new IllegalArgumentException("사용할 수 없는 잠금 사유입니다.");
         }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
         Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 우산 칸입니다."));
         if (umbrella.getStatus() == UmbrellaStatus.RENTED) {
@@ -76,7 +99,7 @@ public class UmbrellaService {
         umbrella.lock(reason, note);
         deviceRepository.findById(deviceId).ifPresent(device -> device.setLocked(true));
 
-        String message = deviceId + "번 칸이 사용자(" + user.getEmail() + ")에 의해 잠겼습니다. 사유: " + reason
+        String message = deviceId + "번 칸이 관리자(" + operator.getEmail() + ")에 의해 잠겼습니다. 사유: " + reason
                 + (note == null || note.isBlank() ? "" : " (" + note + ")");
         String eventKey = "slot-locked:" + deviceId + ":" + java.util.UUID.randomUUID();
         userRepository.findAllByRole(UserRole.ADMIN)

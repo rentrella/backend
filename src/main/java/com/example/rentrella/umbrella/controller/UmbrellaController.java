@@ -26,15 +26,15 @@ public class UmbrellaController {
     }
 
     @GetMapping("/slots")
-    public ResponseEntity<?> getSlotStatuses() {
-        return ResponseEntity.ok(umbrellaService.slots());
+    public ResponseEntity<?> getSlotStatuses(@AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(umbrellaService.slots(user.id()));
     }
 
     @PostMapping("/slots/{deviceId}/lock")
     public ResponseEntity<?> lockSlot(@AuthenticationPrincipal AuthenticatedUser user,
                                       @PathVariable @Positive Long deviceId,
                                       @Valid @RequestBody SlotLockRequest request) {
-        return ResponseEntity.ok(umbrellaService.lockSlotByUser(user.id(), deviceId, request.reason(), request.note()));
+        return ResponseEntity.ok(umbrellaService.lockSlotByAdmin(user.id(), deviceId, request.reason(), request.note()));
     }
 
     @PostMapping("/loss-reports")

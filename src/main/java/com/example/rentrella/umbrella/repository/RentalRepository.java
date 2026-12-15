@@ -15,6 +15,20 @@ public interface RentalRepository extends JpaRepository<Rental, Long> {
     List<Rental> findAllByOrderByRentedAtDesc();
     long countByUserId(Long userId);
 
+    interface ActiveSlotRental {
+        Long getDeviceId();
+        Long getUserId();
+        LocalDateTime getRentedAt();
+    }
+
+    @Query("""
+            select r.umbrella.deviceId as deviceId, r.user.id as userId, r.rentedAt as rentedAt
+            from Rental r
+            where r.returnedAt is null
+            order by r.rentedAt desc, r.id desc
+            """)
+    List<ActiveSlotRental> findActiveSlotRentals();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Rental r where r.id = :id")
     Optional<Rental> findByIdForUpdate(Long id);
