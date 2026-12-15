@@ -26,8 +26,8 @@ public class UmbrellaController {
     }
 
     @GetMapping("/slots")
-    public ResponseEntity<?> getSlotStatuses() {
-        return ResponseEntity.ok(umbrellaService.slots());
+    public ResponseEntity<?> getSlotStatuses(@AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(umbrellaService.slots(user.id()));
     }
 
     @PostMapping("/slots/{deviceId}/lock")
