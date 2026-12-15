@@ -20,11 +20,13 @@ import com.example.rentrella.umbrella.entity.RentalStatus;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.example.rentrella.umbrella.repository.RentalRepository;
+import com.example.rentrella.umbrella.repository.RentalRepository.ActiveSlotRental;
 import com.example.rentrella.umbrella.repository.RentalLogRepository;
 import com.example.rentrella.umbrella.repository.UmbrellaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.time.LocalDate;
@@ -50,11 +52,29 @@ public class UmbrellaService {
     }
 
     @Transactional(readOnly = true)
-    public List<SlotStatusResponse> slots() {
-        return umbrellaRepository.findAll().stream()
-                .map(SlotStatusResponse::of)
+    public List<SlotStatusResponse> slots(Long viewerId) {
+        List<Umbrella> slots = umbrellaRepository.findAll();
+        Map<Long, ActiveSlotRental> activeRentals = new HashMap<>();
+        if (slots.stream().anyMatch(slot -> slot.getStatus() == UmbrellaStatus.RENTED)) {
+            rentalRepository.findActiveSlotRentals()
+                    .forEach(rental -> activeRentals.putIfAbsent(rental.getDeviceId(), rental));
+        }
+        LocalDateTime overdueCutoff = LocalDateTime.now().minusWeeks(1);
+        return slots.stream()
+                .map(slot -> SlotStatusResponse.of(slot, slotRentalStatus(
+                        slot, activeRentals.get(slot.getDeviceId()), viewerId, overdueCutoff)))
                 .sorted(java.util.Comparator.comparing(SlotStatusResponse::deviceId))
                 .toList();
+    }
+
+    private SlotStatusResponse.RentalStatus slotRentalStatus(
+            Umbrella slot, ActiveSlotRental rental, Long viewerId, LocalDateTime overdueCutoff) {
+        if (slot.getStatus() != UmbrellaStatus.RENTED) return null;
+        if (rental == null) return SlotStatusResponse.RentalStatus.RENTED;
+        if (!rental.getRentedAt().isAfter(overdueCutoff)) return SlotStatusResponse.RentalStatus.OVERDUE;
+        return rental.getUserId().equals(viewerId)
+                ? SlotStatusResponse.RentalStatus.RENTED_BY_ME
+                : SlotStatusResponse.RentalStatus.RENTED_BY_OTHER;
     }
 
     /** 사용자가 고장·우산 없음 등을 발견했을 때 칸을 잠그고 관리자에게 알린다. 잠금 해제는 관리자만 할 수 있다. */

@@ -22,11 +22,17 @@ class RentalRepositoryTest {
         Umbrella umbrella = umbrellas.save(new Umbrella(5L, UmbrellaStatus.RENTED));
         Rental rental = rentals.save(new Rental(user, umbrella));
         assertThat(rentals.findByUserIdAndReturnedAtIsNull(user.getId())).isPresent();
+        assertThat(rentals.findActiveSlotRentals()).singleElement().satisfies(active -> {
+            assertThat(active.getDeviceId()).isEqualTo(umbrella.getDeviceId());
+            assertThat(active.getUserId()).isEqualTo(user.getId());
+            assertThat(active.getRentedAt()).isNotNull();
+        });
 
         rental.complete();
         rentals.flush();
 
         assertThat(rentals.findByUserIdAndReturnedAtIsNull(user.getId())).isEmpty();
+        assertThat(rentals.findActiveSlotRentals()).isEmpty();
         assertThat(rentals.countByUserId(user.getId())).isEqualTo(1);
     }
 }
