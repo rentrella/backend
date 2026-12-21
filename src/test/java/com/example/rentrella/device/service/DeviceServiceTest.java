@@ -75,10 +75,11 @@ class DeviceServiceTest {
         verify(deviceCommandRepository).save(command);
     }
 
-    @Test
-    void 대여_명령이_완료되면_1분_뒤_닫기_명령을_예약한다() {
-        DeviceCommand rent = new DeviceCommand(1L, CommandType.RENT, CommandStatus.PENDING);
-        given(deviceCommandRepository.findById(102L)).willReturn(Optional.of(rent));
+    @ParameterizedTest
+    @EnumSource(value = CommandType.class, names = {"RENT", "RETURN"})
+    void 대여나_반납_명령이_완료되면_1분_뒤_닫기_명령을_예약한다(CommandType type) {
+        DeviceCommand command = new DeviceCommand(1L, type, CommandStatus.PENDING);
+        given(deviceCommandRepository.findById(102L)).willReturn(Optional.of(command));
         LocalDateTime before = LocalDateTime.now();
 
         deviceService.completeCommand(102L);
@@ -94,8 +95,8 @@ class DeviceServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = CommandType.class, names = "RENT", mode = EnumSource.Mode.EXCLUDE)
-    void 대여가_아닌_명령은_닫기를_예약하지_않는다(CommandType type) {
+    @EnumSource(value = CommandType.class, names = {"RENT", "RETURN"}, mode = EnumSource.Mode.EXCLUDE)
+    void 대여나_반납이_아닌_명령은_닫기를_예약하지_않는다(CommandType type) {
         DeviceCommand command = new DeviceCommand(1L, type, CommandStatus.PENDING);
         given(deviceCommandRepository.findById(102L)).willReturn(Optional.of(command));
 
@@ -104,10 +105,11 @@ class DeviceServiceTest {
         verify(deviceCommandRepository, times(1)).save(any());
     }
 
-    @Test
-    void 자동_닫힘을_끄면_닫기를_예약하지_않는다() {
-        DeviceCommand rent = new DeviceCommand(1L, CommandType.RENT, CommandStatus.PENDING);
-        given(deviceCommandRepository.findById(102L)).willReturn(Optional.of(rent));
+    @ParameterizedTest
+    @EnumSource(value = CommandType.class, names = {"RENT", "RETURN"})
+    void 자동_닫힘을_끄면_닫기를_예약하지_않는다(CommandType type) {
+        DeviceCommand command = new DeviceCommand(1L, type, CommandStatus.PENDING);
+        given(deviceCommandRepository.findById(102L)).willReturn(Optional.of(command));
 
         new DeviceService(deviceCommandRepository, 0).completeCommand(102L);
 
