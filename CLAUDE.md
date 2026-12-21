@@ -5,6 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 작업 규칙
 
 - 모든 설명은 한국어로
+- PR은 `main`이 아니라 `develop` 브랜치를 base로 만들 것
 - push는 절대 하지 않을 것
 
 ## Project Overview
