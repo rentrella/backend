@@ -176,6 +176,26 @@ class UmbrellaServiceTest {
     }
 
     @Test
+    void 대여로_열린_칸이_닫히기_전에는_반납을_거절한다() {
+        User user = user();
+        user.borrowUmbrella();
+        Umbrella umbrella = new Umbrella(1L, UmbrellaStatus.RENTED);
+        Rental rental = new Rental(user, umbrella);
+        given(users.findByIdForUpdate(3L)).willReturn(Optional.of(user));
+        given(rentals.findByUserIdAndReturnedAtIsNull(3L)).willReturn(Optional.of(rental));
+        given(umbrellas.findByDeviceIdForUpdate(1L)).willReturn(Optional.of(umbrella));
+        given(commands.existsByDeviceIdAndStatusAndTypeIn(1L, CommandStatus.PENDING,
+                java.util.List.of("RENT", "CLOSE"))).willReturn(true);
+
+        assertThatThrownBy(() -> service.returnUmbrella(3L, 1L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("우산 칸이 닫힌 뒤에 반납할 수 있습니다.");
+        assertThat(rental.getReturnedAt()).isNull();
+        assertThat(umbrella.getStatus()).isEqualTo(UmbrellaStatus.RENTED);
+        verify(commands, never()).save(any());
+    }
+
+    @Test
     void 전체_잠금_중_반납되면_ALL_LOCKED_사유로_잠긴다() {
         User user = user();
         user.borrowUmbrella();
