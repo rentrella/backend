@@ -118,7 +118,7 @@ public class AuthService {
         if (!request.email().matches("s[0-9]+@gsm\\.hs\\.kr")) {
             throw new AuthException(HttpStatus.BAD_REQUEST, "School email is required.");
         }
-        if (userRepository.findByEmail(request.email())
+        if (userRepository.findByEmailForUpdate(request.email())
                 .map(User::getPassword)
                 .filter(StringUtils::hasText)
                 .isPresent()) {
@@ -163,12 +163,19 @@ public class AuthService {
     }
 
     private void saveEmailCode(String email, EmailVerificationPurpose purpose) {
+        var previous = emailVerificationCodeRepository.findFirstByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, purpose);
+        LocalDateTime now = LocalDateTime.now();
+        if (previous
+                .filter(previousCode -> previousCode.getCreatedAt().isAfter(now.minusSeconds(30)))
+                .isPresent()) {
+            throw new AuthException(HttpStatus.TOO_MANY_REQUESTS, "Please wait 30 seconds before requesting another code.");
+        }
         String code = String.format("%06d", secureRandom.nextInt(1_000_000));
         emailVerificationCodeRepository.save(EmailVerificationCode.builder()
                 .email(email)
                 .codeHash(Sha256Hash.value(code))
                 .purpose(purpose)
-                .expiresAt(LocalDateTime.now().plusMinutes(emailCodeValidityMinutes))
+                .expiresAt(now.plusMinutes(emailCodeValidityMinutes))
                 .build());
 
         emailCodeSender.send(email, purpose, code);
