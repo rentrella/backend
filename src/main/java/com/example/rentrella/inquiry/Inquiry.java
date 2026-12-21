@@ -14,6 +14,7 @@ public class Inquiry {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_user_id")
     private User user;
     @Column(nullable = false, length = 2000)
     private String content;

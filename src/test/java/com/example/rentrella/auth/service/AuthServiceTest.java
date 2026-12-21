@@ -117,6 +117,24 @@ class AuthServiceTest {
     }
 
     @Test
+    void 인증번호는_30초_이내에_재발송하지_않는다() {
+        User user = newUser(null);
+        given(userRepository.findByEmailForUpdate("user@test.com")).willReturn(Optional.of(user));
+        EmailVerificationCode previous = EmailVerificationCode.builder()
+                .email("user@test.com").purpose(EmailVerificationPurpose.PASSWORD_RESET)
+                .codeHash(Sha256Hash.value("123456")).expiresAt(LocalDateTime.now().plusMinutes(3)).build();
+        ReflectionTestUtils.setField(previous, "createdAt", LocalDateTime.now().minusSeconds(5));
+        given(emailVerificationCodeRepository.findFirstByEmailAndPurposeOrderByCreatedAtDescIdDesc(
+                "user@test.com", EmailVerificationPurpose.PASSWORD_RESET)).willReturn(Optional.of(previous));
+
+        assertThatThrownBy(() -> authService.sendPasswordResetCode(new EmailCodeRequest("user@test.com")))
+                .isInstanceOf(AuthException.class)
+                .extracting(exception -> ((AuthException) exception).getStatus())
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        verifyNoInteractions(emailCodeSender);
+    }
+
+    @Test
     void 대여금지_기간이_남아있어도_로그인이_허용된다() {
         assertLoginAllowed(newUser(LocalDate.now().plusDays(1)));
     }

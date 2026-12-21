@@ -23,4 +23,7 @@ public interface DeviceCommandRepository extends JpaRepository<DeviceCommand, Lo
     Optional<DeviceCommand> findNextDeliverable(Long deviceId, LocalDateTime now);
 
     List<DeviceCommand> findAllByDeviceIdAndStatus(Long deviceId, CommandStatus status);
+
+    /** 해당 칸에 아직 처리되지 않은 지정 종류의 명령이 있는지. type은 CommandType 이름 문자열. */
+    boolean existsByDeviceIdAndStatusAndTypeIn(Long deviceId, CommandStatus status, java.util.Collection<String> types);
 }
