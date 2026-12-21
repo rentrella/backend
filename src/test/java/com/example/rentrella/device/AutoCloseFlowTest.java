@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
@@ -47,14 +48,25 @@ class AutoCloseFlowTest {
     }
 
     @Test
-    void 닫히기_전에_반납하면_닫기_예약이_취소된다() {
+    void 대여_후_칸이_닫히기_전에는_반납할_수_없다() {
         Long userId = rentAndOpen();
         DeviceCommand close = scheduledClose();
 
-        umbrellaService.returnUmbrella(userId, DEVICE_ID);
+        assertThatThrownBy(() -> umbrellaService.returnUmbrella(userId, DEVICE_ID))
+                .isInstanceOf(IllegalStateException.class);
 
-        assertThat(close.getStatus()).isEqualTo(CommandStatus.CANCELLED);
-        assertThat(deviceService.pollLatestCommand(DEVICE_ID).type()).isEqualTo("RETURN");
+        assertThat(close.getStatus()).isEqualTo(CommandStatus.PENDING);
+        assertThat(umbrellas.findByDeviceId(DEVICE_ID).orElseThrow().getStatus()).isEqualTo(UmbrellaStatus.RENTED);
+    }
+
+    @Test
+    void 대여_명령이_기기에_전달되기_전에도_반납할_수_없다() {
+        umbrellas.saveAndFlush(new Umbrella(DEVICE_ID, UmbrellaStatus.AVAILABLE));
+        User user = users.saveAndFlush(User.builder().email("auto-close@example.com").name("테스트").build());
+        umbrellaService.rentUmbrella(user.getId(), DEVICE_ID);
+
+        assertThatThrownBy(() -> umbrellaService.returnUmbrella(user.getId(), DEVICE_ID))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -98,6 +110,7 @@ class AutoCloseFlowTest {
 
     private Long returnAndOpen() {
         Long userId = rentAndOpen();
+        deviceService.completeCommand(scheduledClose().getId());
         umbrellaService.returnUmbrella(userId, DEVICE_ID);
         PollResponse returned = deviceService.pollLatestCommand(DEVICE_ID);
         assertThat(returned.type()).isEqualTo("RETURN");
