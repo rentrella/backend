@@ -18,6 +18,8 @@ import com.example.rentrella.umbrella.entity.RentalStatus;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import jakarta.persistence.EntityManager;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,6 +46,16 @@ class AccountWithdrawalTest {
     @Autowired MockMvc mockMvc;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JwtTokenProvider jwtTokenProvider;
+
+    @Test
+    void 서버_오류_디스패치는_인증_실패로_바뀌지_않는다() throws Exception {
+        mockMvc.perform(get("/error").with(request -> {
+                    request.setDispatcherType(DispatcherType.ERROR);
+                    request.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 500);
+                    return request;
+                }))
+                .andExpect(status().isInternalServerError());
+    }
 
     @Test
     void 탈퇴하면_본인의_모든_계정_기록과_토큰이_삭제된다() throws Exception {

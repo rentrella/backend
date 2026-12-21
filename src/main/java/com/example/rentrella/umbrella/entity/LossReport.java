@@ -9,6 +9,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -24,8 +25,10 @@ public class LossReport {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "rental_id")
     private Rental rental;
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reporter_user_id")
     private User reporter;
     private Long reportedDeviceId;
     @Column(nullable = false, length = 1000)
