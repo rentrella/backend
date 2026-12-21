@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - 모든 설명은 한국어로
 - PR은 `main`이 아니라 `develop` 브랜치를 base로 만들 것
-- push는 절대 하지 않을 것
+- push는 요청받은 PR 브랜치에만 할 것 (그 외 push 금지)
 
 ## Project Overview
 
