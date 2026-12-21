@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 public class Inquiry {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     private User user;
     @Column(nullable = false, length = 2000)
     private String content;

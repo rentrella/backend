@@ -1,5 +1,6 @@
 package com.example.rentrella.device;
 
+import com.example.rentrella.admin.AdminService;
 import com.example.rentrella.auth.domain.User;
 import com.example.rentrella.auth.repository.UserRepository;
 import com.example.rentrella.device.dto.PollResponse;
@@ -28,6 +29,7 @@ class AutoCloseFlowTest {
     private static final long DEVICE_ID = 77L;
 
     @Autowired UmbrellaService umbrellaService;
+    @Autowired AdminService adminService;
     @Autowired DeviceService deviceService;
     @Autowired DeviceCommandRepository commands;
     @Autowired UmbrellaRepository umbrellas;
@@ -38,8 +40,7 @@ class AutoCloseFlowTest {
         rentAndOpen();
 
         assertThat(deviceService.pollLatestCommand(DEVICE_ID)).isEqualTo(PollResponse.none());
-        DeviceCommand close = commands.findNextDeliverable(DEVICE_ID, LocalDateTime.now().plusSeconds(61)).orElseThrow();
-        assertThat(close.getType()).isEqualTo(CommandType.CLOSE);
+        DeviceCommand close = scheduledClose();
 
         deviceService.completeCommand(close.getId());
         assertThat(commands.findNextDeliverable(DEVICE_ID, LocalDateTime.now().plusDays(1))).isEmpty();
@@ -48,15 +49,60 @@ class AutoCloseFlowTest {
     @Test
     void 닫히기_전에_반납하면_닫기_예약이_취소된다() {
         Long userId = rentAndOpen();
-        DeviceCommand close = commands.findNextDeliverable(DEVICE_ID, LocalDateTime.now().plusSeconds(61)).orElseThrow();
+        DeviceCommand close = scheduledClose();
 
         umbrellaService.returnUmbrella(userId, DEVICE_ID);
 
         assertThat(close.getStatus()).isEqualTo(CommandStatus.CANCELLED);
-        PollResponse next = deviceService.pollLatestCommand(DEVICE_ID);
-        assertThat(next.type()).isEqualTo("RETURN");
-        deviceService.completeCommand(next.commandId());
+        assertThat(deviceService.pollLatestCommand(DEVICE_ID).type()).isEqualTo("RETURN");
+    }
+
+    @Test
+    void 반납_1분_뒤에_닫기_명령이_전달된다() {
+        returnAndOpen();
+
+        assertThat(deviceService.pollLatestCommand(DEVICE_ID)).isEqualTo(PollResponse.none());
+        DeviceCommand close = scheduledClose();
+
+        deviceService.completeCommand(close.getId());
         assertThat(commands.findNextDeliverable(DEVICE_ID, LocalDateTime.now().plusDays(1))).isEmpty();
+    }
+
+    @Test
+    void 반납_뒤_닫히기_전에_다시_대여하면_닫기_예약이_취소된다() {
+        Long userId = returnAndOpen();
+        DeviceCommand close = scheduledClose();
+
+        umbrellaService.rentUmbrella(userId, DEVICE_ID);
+
+        assertThat(close.getStatus()).isEqualTo(CommandStatus.CANCELLED);
+        assertThat(deviceService.pollLatestCommand(DEVICE_ID).type()).isEqualTo("RENT");
+    }
+
+    @Test
+    void 반납_뒤_닫히기_전에_관리자가_열면_닫기_예약이_취소된다() {
+        returnAndOpen();
+        DeviceCommand close = scheduledClose();
+
+        adminService.open(DEVICE_ID);
+
+        assertThat(close.getStatus()).isEqualTo(CommandStatus.CANCELLED);
+        assertThat(deviceService.pollLatestCommand(DEVICE_ID).type()).isEqualTo("OPEN");
+    }
+
+    private DeviceCommand scheduledClose() {
+        DeviceCommand close = commands.findNextDeliverable(DEVICE_ID, LocalDateTime.now().plusSeconds(61)).orElseThrow();
+        assertThat(close.getType()).isEqualTo(CommandType.CLOSE);
+        return close;
+    }
+
+    private Long returnAndOpen() {
+        Long userId = rentAndOpen();
+        umbrellaService.returnUmbrella(userId, DEVICE_ID);
+        PollResponse returned = deviceService.pollLatestCommand(DEVICE_ID);
+        assertThat(returned.type()).isEqualTo("RETURN");
+        deviceService.completeCommand(returned.commandId());
+        return userId;
     }
 
     private Long rentAndOpen() {

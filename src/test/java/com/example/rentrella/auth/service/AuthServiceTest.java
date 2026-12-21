@@ -1,17 +1,26 @@
 package com.example.rentrella.auth.service;
 
+import com.example.rentrella.auth.domain.EmailVerificationCode;
+import com.example.rentrella.auth.domain.EmailVerificationPurpose;
 import com.example.rentrella.auth.domain.User;
 import com.example.rentrella.auth.domain.UserRole;
 import com.example.rentrella.auth.dto.LoginRequest;
+import com.example.rentrella.auth.dto.EmailCodeRequest;
+import com.example.rentrella.auth.dto.PasswordResetRequest;
 import com.example.rentrella.auth.dto.TokenResponse;
 import com.example.rentrella.auth.exception.AuthException;
 import com.example.rentrella.auth.repository.EmailVerificationCodeRepository;
 import com.example.rentrella.auth.repository.RefreshTokenRepository;
 import com.example.rentrella.auth.repository.UserRepository;
 import com.example.rentrella.auth.security.JwtTokenProvider;
+import com.example.rentrella.auth.security.Sha256Hash;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -19,12 +28,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -63,6 +76,44 @@ class AuthServiceTest {
         ReflectionTestUtils.setField(user, "id", 1L);
         ReflectionTestUtils.setField(user, "endBanned", endBanned);
         return user;
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    void 비밀번호가_없는_계정은_재설정할_수_없다(String password) {
+        User user = newUser(null);
+        user.changePassword(password);
+        given(userRepository.findByEmailForUpdate("user@test.com")).willReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.sendPasswordResetCode(new EmailCodeRequest("user@test.com")))
+                .isInstanceOf(AuthException.class)
+                .extracting(exception -> ((AuthException) exception).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThatThrownBy(() -> authService.resetPassword(new PasswordResetRequest("user@test.com", "123456", "new-password")))
+                .isInstanceOf(AuthException.class)
+                .extracting(exception -> ((AuthException) exception).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        assertThat(user.getPassword()).isEqualTo(password);
+        verifyNoInteractions(emailVerificationCodeRepository, emailCodeSender, passwordEncoder, refreshTokenRepository);
+    }
+
+    @Test
+    void 가입한_계정의_재설정_인증번호는_3분간_유효하다() {
+        User user = newUser(null);
+        given(userRepository.findByEmailForUpdate("user@test.com")).willReturn(Optional.of(user));
+        ReflectionTestUtils.setField(authService, "emailCodeValidityMinutes", 3L);
+        LocalDateTime before = LocalDateTime.now();
+
+        authService.sendPasswordResetCode(new EmailCodeRequest("user@test.com"));
+
+        ArgumentCaptor<EmailVerificationCode> code = ArgumentCaptor.forClass(EmailVerificationCode.class);
+        ArgumentCaptor<String> sentCode = ArgumentCaptor.forClass(String.class);
+        verify(emailVerificationCodeRepository).save(code.capture());
+        verify(emailCodeSender).send(eq("user@test.com"), eq(EmailVerificationPurpose.PASSWORD_RESET), sentCode.capture());
+        assertThat(code.getValue().getExpiresAt()).isBetween(before.plusMinutes(3), LocalDateTime.now().plusMinutes(3));
+        assertThat(code.getValue().getCodeHash()).isEqualTo(Sha256Hash.value(sentCode.getValue()));
     }
 
     @Test

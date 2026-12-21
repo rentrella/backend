@@ -24,6 +24,13 @@
 
 ## 확인과 복구
 
+인증 메일의 발송 주소는 실제 SMTP 계정 주소(`MAIL_USERNAME`)를 기본으로 사용한다.
+별도 주소를 사용하려면 SMTP 제공업체에서 인증한 주소를 `MAIL_FROM`에 설정한다.
+메일 도메인의 DNS에서 SMTP 제공업체가 안내하는 SPF와 DKIM 레코드를 설정하고 DMARC를 구성한다.
+운영 메일의 원본 헤더에서 SPF, DKIM, DMARC 인증을 확인한다.
+SMTP는 기본적으로 STARTTLS를 사용하며, 수신 메일 서비스가 최종 스팸 분류를 결정한다.
+인증 메일은 발급 후 3분간 유효하다.
+
 ```bash
 sudo systemctl status rentrella.service
 sudo journalctl -u rentrella.service -n 100 --no-pager
