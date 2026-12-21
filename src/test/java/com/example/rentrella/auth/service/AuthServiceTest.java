@@ -84,7 +84,7 @@ class AuthServiceTest {
     void 비밀번호가_없는_계정은_재설정할_수_없다(String password) {
         User user = newUser(null);
         user.changePassword(password);
-        given(userRepository.findByEmail("user@test.com")).willReturn(Optional.of(user));
+        given(userRepository.findByEmailForUpdate("user@test.com")).willReturn(Optional.of(user));
 
         assertThatThrownBy(() -> authService.sendPasswordResetCode(new EmailCodeRequest("user@test.com")))
                 .isInstanceOf(AuthException.class)
@@ -102,7 +102,7 @@ class AuthServiceTest {
     @Test
     void 가입한_계정의_재설정_인증번호는_3분간_유효하다() {
         User user = newUser(null);
-        given(userRepository.findByEmail("user@test.com")).willReturn(Optional.of(user));
+        given(userRepository.findByEmailForUpdate("user@test.com")).willReturn(Optional.of(user));
         ReflectionTestUtils.setField(authService, "emailCodeValidityMinutes", 3L);
         LocalDateTime before = LocalDateTime.now();
 

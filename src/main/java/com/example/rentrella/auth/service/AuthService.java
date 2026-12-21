@@ -144,7 +144,7 @@ public class AuthService {
     }
 
     private User findRegisteredUser(String email) {
-        return userRepository.findByEmail(email)
+        return userRepository.findByEmailForUpdate(email)
                 .filter(user -> StringUtils.hasText(user.getPassword()))
                 .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "Email is not registered."));
     }

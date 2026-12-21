@@ -26,7 +26,7 @@ class InquiryRepositoryTest {
         ReflectionTestUtils.setField(old, "completedAt", LocalDateTime.now().minusDays(31));
         inquiries.save(old);
 
-        assertThat(inquiries.findByCompletedAtIsNullOrCompletedAtAfterOrderByCreatedAtDesc(LocalDateTime.now().minusDays(30)))
+        assertThat(inquiries.findByCompletedAtIsNullOrCompletedAtAfterOrUserIsNullOrderByCreatedAtDesc(LocalDateTime.now().minusDays(30)))
                 .extracting(Inquiry::getContent)
                 .containsExactlyInAnyOrder(pending.getContent(), recent.getContent());
     }
