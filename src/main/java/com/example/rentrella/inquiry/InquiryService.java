@@ -26,7 +26,7 @@ public class InquiryService {
 
     @Transactional(readOnly = true)
     public List<InquiryResponse> visible() {
-        return inquiries.findByCompletedAtIsNullOrCompletedAtAfterOrderByCreatedAtDesc(LocalDateTime.now().minusDays(30))
+        return inquiries.findByCompletedAtIsNullOrCompletedAtAfterOrUserIsNullOrderByCreatedAtDesc(LocalDateTime.now().minusDays(30))
                 .stream().map(InquiryResponse::of).toList();
     }
 
@@ -42,8 +42,10 @@ public class InquiryService {
                 .orElseThrow(() -> new IllegalArgumentException("문의를 찾을 수 없습니다."));
         if (content.trim().equals(inquiry.getAnswer())) return InquiryResponse.of(inquiry);
         inquiry.answer(content);
-        notifications.create(inquiry.getUser(), "INQUIRY_ANSWERED", "문의에 답변이 등록되었습니다.",
-                "inquiry-answer:" + id + ":" + java.util.UUID.randomUUID());
+        if (inquiry.getUser() != null) {
+            notifications.create(inquiry.getUser(), "INQUIRY_ANSWERED", "문의에 답변이 등록되었습니다.",
+                    "inquiry-answer:" + id + ":" + java.util.UUID.randomUUID());
+        }
         return InquiryResponse.of(inquiry);
     }
 
@@ -51,6 +53,8 @@ public class InquiryService {
     public void complete(Long id) {
         Inquiry inquiry = inquiries.findById(id).orElseThrow(() -> new IllegalArgumentException("문의를 찾을 수 없습니다."));
         inquiry.complete();
-        notifications.create(inquiry.getUser(), "INQUIRY_COMPLETED", "문의 처리가 완료되었습니다.", "inquiry:" + id);
+        if (inquiry.getUser() != null) {
+            notifications.create(inquiry.getUser(), "INQUIRY_COMPLETED", "문의 처리가 완료되었습니다.", "inquiry:" + id);
+        }
     }
 }

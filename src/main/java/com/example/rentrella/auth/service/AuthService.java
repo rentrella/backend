@@ -130,21 +130,23 @@ public class AuthService {
 
     @Transactional
     public void sendPasswordResetCode(EmailCodeRequest request) {
-        if (!userRepository.existsByEmail(request.email())) {
-            throw new AuthException(HttpStatus.NOT_FOUND, "Email is not registered.");
-        }
-
+        findRegisteredUser(request.email());
         saveEmailCode(request.email(), EmailVerificationPurpose.PASSWORD_RESET);
     }
 
     @Transactional
     public void resetPassword(PasswordResetRequest request) {
-        User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "Email is not registered."));
+        User user = findRegisteredUser(request.email());
 
         verifyEmailCode(request.email(), request.verificationCode(), EmailVerificationPurpose.PASSWORD_RESET);
         user.changePassword(passwordEncoder.encode(request.newPassword()));
         refreshTokenRepository.revokeAllByUserId(user.getId());
+    }
+
+    private User findRegisteredUser(String email) {
+        return userRepository.findByEmailForUpdate(email)
+                .filter(user -> StringUtils.hasText(user.getPassword()))
+                .orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND, "Email is not registered."));
     }
 
     private TokenResponse issueTokens(User user) {

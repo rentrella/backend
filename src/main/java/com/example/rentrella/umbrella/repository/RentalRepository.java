@@ -11,6 +11,7 @@ import java.util.Optional;
 
 public interface RentalRepository extends JpaRepository<Rental, Long> {
     Optional<Rental> findByUserIdAndReturnedAtIsNull(Long userId);
+    boolean existsByUserIdAndReturnedAtIsNull(Long userId);
     List<Rental> findByReturnedAtIsNullAndRentedAtBefore(LocalDateTime cutoff);
     List<Rental> findAllByOrderByRentedAtDesc();
     long countByUserId(Long userId);

@@ -20,12 +20,13 @@ public record LossReportResponse(Long id, Long rentalId, Long userId, Long devic
 
     public static LossReportResponse forAdmin(LossReport report) {
         var user = report.getReporter();
-        return of(report, new Reporter(user.getName(), user.getStudentNumber(), user.getEmail()));
+        return of(report, user == null ? null : new Reporter(user.getName(), user.getStudentNumber(), user.getEmail()));
     }
 
     private static LossReportResponse of(LossReport report, Reporter reporter) {
-        return new LossReportResponse(report.getId(), report.getRental().getId(),
-                report.getReporter().getId(), report.getRental().getUmbrella().getDeviceId(),
+        return new LossReportResponse(report.getId(), report.getRental() == null ? null : report.getRental().getId(),
+                report.getReporter() == null ? null : report.getReporter().getId(),
+                report.getRental() == null ? report.getReportedDeviceId() : report.getRental().getUmbrella().getDeviceId(),
                 report.getDescription(), report.getStatus(), report.getResolutionNote(),
                 report.getCreatedAt(), report.getResolvedAt(), report.getCategory(), reporter);
     }
