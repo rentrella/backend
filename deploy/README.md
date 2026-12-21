@@ -24,6 +24,8 @@
 
 ## 확인과 복구
 
+회원 탈퇴 시 신고·문의 기록을 보존하기 위해 `inquiries.user_user_id`, `umbrella_loss_reports.reporter_user_id`, `umbrella_loss_reports.rental_id` 외래 키 컬럼은 NULL 값을 허용해야 한다. 앱 시작 시 기존 DB의 컬럼 제약을 확인해 필요한 변경을 적용한다.
+
 인증 메일의 발송 주소는 실제 SMTP 계정 주소(`MAIL_USERNAME`)를 기본으로 사용한다.
 별도 주소를 사용하려면 SMTP 제공업체에서 인증한 주소를 `MAIL_FROM`에 설정한다.
 Gmail SMTP를 사용한다면 `MAIL_FROM`을 로그인에 사용한 Gmail 주소와 일치시킨다. 이전 예제의 `no-reply@rentrella.local` 주소는 SMTP 로그인 주소로 자동 대체한다.
