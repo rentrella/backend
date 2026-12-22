@@ -66,11 +66,11 @@ class UmbrellaServiceTest {
                 "내가 대여 중입니다.", "다른 사용자가 대여 중입니다.", "반납 기한이 지났습니다.");
         assertThat(slots).containsExactly(
                 new SlotStatusResponse(1L, UmbrellaStatus.RENTED, null, null,
-                        SlotStatusResponse.RentalStatus.RENTED_BY_ME, "내가 대여 중입니다."),
+                        SlotStatusResponse.RentalStatus.RENTED_BY_ME, "내가 대여 중입니다.", false, null),
                 new SlotStatusResponse(2L, UmbrellaStatus.RENTED, null, null,
-                        SlotStatusResponse.RentalStatus.RENTED_BY_OTHER, "다른 사용자가 대여 중입니다."),
+                        SlotStatusResponse.RentalStatus.RENTED_BY_OTHER, "다른 사용자가 대여 중입니다.", false, null),
                 new SlotStatusResponse(3L, UmbrellaStatus.RENTED, null, null,
-                        SlotStatusResponse.RentalStatus.OVERDUE, "반납 기한이 지났습니다."));
+                        SlotStatusResponse.RentalStatus.OVERDUE, "반납 기한이 지났습니다.", false, null));
     }
 
     private ActiveSlotRental slotRental(Long deviceId, Long userId, LocalDateTime rentedAt) {
@@ -223,7 +223,7 @@ class UmbrellaServiceTest {
 
         assertThat(service.slots(3L)).containsExactly(
                 new SlotStatusResponse(1L, UmbrellaStatus.RENTED, null, null,
-                        SlotStatusResponse.RentalStatus.RENTED, "대여 중입니다."));
+                        SlotStatusResponse.RentalStatus.RENTED, "대여 중입니다.", false, null));
     }
 
     @Test
@@ -288,7 +288,7 @@ class UmbrellaServiceTest {
 
         var result = service.lockSlotByAdmin(99L, 2L, LockReason.BROKEN, "모터 고장");
 
-        assertThat(result).isEqualTo(new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.BROKEN, "모터 고장", null, null));
+        assertThat(result).isEqualTo(new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.BROKEN, "모터 고장", null, null, false, null));
         assertThat(device.isLocked()).isTrue();
         verify(notifications).create(org.mockito.ArgumentMatchers.eq(admin), org.mockito.ArgumentMatchers.eq("SLOT_LOCKED"),
                 org.mockito.ArgumentMatchers.contains("2번 칸"), any());
@@ -320,8 +320,8 @@ class UmbrellaServiceTest {
         given(umbrellas.findAll()).willReturn(java.util.List.of(locked, new Umbrella(1L, UmbrellaStatus.AVAILABLE)));
 
         assertThat(service.slots(3L)).containsExactly(
-                new SlotStatusResponse(1L, UmbrellaStatus.AVAILABLE, null, null, null, null),
-                new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.NO_UMBRELLA, "우산 없음", null, null));
+                new SlotStatusResponse(1L, UmbrellaStatus.AVAILABLE, null, null, null, null, false, null),
+                new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.NO_UMBRELLA, "우산 없음", null, null, false, null));
     }
 
     @Test
