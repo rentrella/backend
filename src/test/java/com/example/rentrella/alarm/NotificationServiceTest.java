@@ -132,6 +132,25 @@ class NotificationServiceTest {
     }
 
     @Test
+    void 문의_알림에는_알림_ID와_문의_ID가_포함된다() {
+        User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
+        Notification answered = new Notification(user, "INQUIRY_ANSWERED", "답변", "inquiry-answer:42:uuid");
+        ReflectionTestUtils.setField(answered, "id", 9L);
+        Notification completed = new Notification(user, "INQUIRY_COMPLETED", "완료", "inquiry:42");
+        Notification invalid = new Notification(user, "INQUIRY_ANSWERED", "답변", "inquiry-answer:invalid:uuid");
+        given(notifications.findByUserIdAndDeletedFalseOrderByCreatedAtDesc(7L))
+                .willReturn(List.of(answered, completed, invalid));
+
+        List<AlarmResponse> response = service.forUser(7L);
+
+        AlarmResponse.InquiryDetails answer = (AlarmResponse.InquiryDetails) response.getFirst();
+        assertThat(answer.id()).isEqualTo(9L);
+        assertThat(answer.inquiryId()).isEqualTo(42L);
+        assertThat(((AlarmResponse.InquiryDetails) response.get(1)).inquiryId()).isEqualTo(42L);
+        assertThat(((AlarmResponse.InquiryDetails) response.get(2)).inquiryId()).isNull();
+    }
+
+    @Test
     void 본인_알림만_개별_및_전체_읽음_처리한다() {
         User user = User.builder().email("s123@gsm.hs.kr").name("학생").build();
         Notification first = new Notification(user, "ADMIN_MESSAGE", "안내", "message:1");

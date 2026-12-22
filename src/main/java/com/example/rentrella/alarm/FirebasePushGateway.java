@@ -16,11 +16,15 @@ public class FirebasePushGateway implements PushGateway {
     public boolean available() { return messaging.getIfAvailable() != null; }
 
     @Override
-    public void send(String token, String type, String body) throws Exception {
+    public void send(String token, String type, String body, Long inquiryId) throws Exception {
         FirebaseMessaging client = messaging.getIfAvailable();
         if (client == null) throw new IllegalStateException("푸시 발송이 설정되지 않았습니다.");
-        client.send(Message.builder().setToken(token)
+        Message.Builder message = Message.builder().setToken(token)
                 .setNotification(Notification.builder().setTitle("렌트렐라 알림").setBody(body).build())
-                .putData("type", type).build());
+                .putData("type", type);
+        if (inquiryId != null) {
+            message.putData("inquiryId", inquiryId.toString());
+        }
+        client.send(message.build());
     }
 }

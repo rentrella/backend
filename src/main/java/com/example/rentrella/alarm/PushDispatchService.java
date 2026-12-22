@@ -28,7 +28,7 @@ public class PushDispatchService {
                 continue;
             }
             try {
-                gateway.send(delivery.getToken(), notification.getType(), notification.getMessage());
+                gateway.send(delivery.getToken(), notification.getType(), notification.getMessage(), notification.getInquiryId());
                 delivery.sent();
             } catch (Exception exception) {
                 delivery.failed(exception.getMessage());
