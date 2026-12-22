@@ -39,12 +39,20 @@ class DeviceCommandRepositoryTest {
     }
 
     @Test
-    void 예전_자동_닫힘이_남긴_CLOSE_명령은_전달하지_않는다() {
-        deviceCommandRepository.save(new DeviceCommand(4L, CommandType.CLOSE, CommandStatus.PENDING));
+    void 예약된_명령은_시각이_되어야_조회된다() {
+        LocalDateTime closeAt = LocalDateTime.of(2026, 12, 15, 10, 1);
+        DeviceCommand close = deviceCommandRepository.save(DeviceCommand.closeAt(3L, closeAt));
+
+        assertThat(deviceCommandRepository.findNextDeliverable(3L, closeAt.minusSeconds(1))).isEmpty();
+        assertThat(deviceCommandRepository.findNextDeliverable(3L, closeAt)).contains(close);
+    }
+
+    @Test
+    void 예약된_명령이_있어도_바로_전달할_명령을_먼저_조회한다() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 15, 10, 0);
+        deviceCommandRepository.save(DeviceCommand.closeAt(4L, now.plusMinutes(1)));
         DeviceCommand open = deviceCommandRepository.save(new DeviceCommand(4L, CommandType.OPEN, CommandStatus.PENDING));
 
-        assertThat(deviceCommandRepository.findNextDeliverable(4L, LocalDateTime.now())).contains(open);
-        open.complete();
-        assertThat(deviceCommandRepository.findNextDeliverable(4L, LocalDateTime.now())).isEmpty();
+        assertThat(deviceCommandRepository.findNextDeliverable(4L, now)).contains(open);
     }
 }

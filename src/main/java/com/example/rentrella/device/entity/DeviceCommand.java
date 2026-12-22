@@ -54,6 +54,13 @@ public class DeviceCommand {
         this.status = status;
     }
 
+    /** 지정한 시각이 되면 기기에 전달되는 닫기 명령을 만든다. */
+    public static DeviceCommand closeAt(Long deviceId, LocalDateTime availableAt) {
+        DeviceCommand command = new DeviceCommand(deviceId, CommandType.CLOSE, CommandStatus.PENDING);
+        command.availableAt = availableAt;
+        return command;
+    }
+
     public CommandType getType() {
         return type == null ? null : CommandType.valueOf(type);
     }

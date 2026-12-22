@@ -176,7 +176,7 @@ class UmbrellaServiceTest {
     }
 
     @Test
-    void 기기가_대여_명령을_처리하기_전에는_반납을_거절한다() {
+    void 대여로_열린_칸이_닫히기_전에는_반납을_거절한다() {
         User user = user();
         user.borrowUmbrella();
         Umbrella umbrella = new Umbrella(1L, UmbrellaStatus.RENTED);
@@ -185,7 +185,7 @@ class UmbrellaServiceTest {
         given(rentals.findByUserIdAndReturnedAtIsNull(3L)).willReturn(Optional.of(rental));
         given(umbrellas.findByDeviceIdForUpdate(1L)).willReturn(Optional.of(umbrella));
         given(commands.existsByDeviceIdAndStatusAndTypeIn(1L, CommandStatus.PENDING,
-                java.util.List.of("RENT"))).willReturn(true);
+                java.util.List.of("RENT", "CLOSE"))).willReturn(true);
 
         assertThatThrownBy(() -> service.returnUmbrella(3L, 1L))
                 .isInstanceOf(IllegalStateException.class)
