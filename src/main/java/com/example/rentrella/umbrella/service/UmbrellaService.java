@@ -146,9 +146,10 @@ public class UmbrellaService {
         }
         Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
-        // 기기가 대여 명령(RENT)을 처리해 칸을 열고 닫았다고 보고하기 전에는 반납을 받지 않는다.
+        // 대여로 칸이 열려 있는 동안(RENT 명령 대기 또는 자동 닫힘 CLOSE 대기)에는 반납을 받지 않는다.
+        // 이 시간에 반납하면 닫기 예약이 취소되고 대여가 바로 끝나 버린다.
         if (deviceCommandRepository.existsByDeviceIdAndStatusAndTypeIn(deviceId, CommandStatus.PENDING,
-                List.of(CommandType.RENT.name()))) {
+                List.of(CommandType.RENT.name(), CommandType.CLOSE.name()))) {
             throw new IllegalStateException("우산 칸이 닫힌 뒤에 반납할 수 있습니다.");
         }
         rental.complete();

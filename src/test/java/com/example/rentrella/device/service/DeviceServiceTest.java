@@ -11,10 +11,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,7 +38,7 @@ class DeviceServiceTest {
 
     @BeforeEach
     void setUp() {
-        deviceService = new DeviceService(deviceCommandRepository);
+        deviceService = new DeviceService(deviceCommandRepository, 60);
     }
 
     @Test
@@ -74,15 +76,44 @@ class DeviceServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = CommandType.class, names = {"RENT", "RETURN", "OPEN"})
-    void 명령이_완료되어도_닫기_명령을_따로_만들지_않는다(CommandType type) {
+    @EnumSource(value = CommandType.class, names = {"RENT", "RETURN"})
+    void 대여나_반납_명령이_완료되면_1분_뒤_닫기_명령을_예약한다(CommandType type) {
+        DeviceCommand command = new DeviceCommand(1L, type, CommandStatus.PENDING);
+        given(deviceCommandRepository.findById(102L)).willReturn(Optional.of(command));
+        LocalDateTime before = LocalDateTime.now();
+
+        deviceService.completeCommand(102L);
+
+        ArgumentCaptor<DeviceCommand> saved = ArgumentCaptor.forClass(DeviceCommand.class);
+        verify(deviceCommandRepository, times(2)).save(saved.capture());
+        DeviceCommand close = saved.getAllValues().get(1);
+        assertThat(close.getDeviceId()).isEqualTo(1L);
+        assertThat(close.getType()).isEqualTo(CommandType.CLOSE);
+        assertThat(close.getStatus()).isEqualTo(CommandStatus.PENDING);
+        assertThat(close.getAvailableAt())
+                .isBetween(before.plusSeconds(60), LocalDateTime.now().plusSeconds(60));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CommandType.class, names = {"RENT", "RETURN"}, mode = EnumSource.Mode.EXCLUDE)
+    void 대여나_반납이_아닌_명령은_닫기를_예약하지_않는다(CommandType type) {
         DeviceCommand command = new DeviceCommand(1L, type, CommandStatus.PENDING);
         given(deviceCommandRepository.findById(102L)).willReturn(Optional.of(command));
 
         deviceService.completeCommand(102L);
 
         verify(deviceCommandRepository, times(1)).save(any());
-        verify(deviceCommandRepository).save(command);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CommandType.class, names = {"RENT", "RETURN"})
+    void 자동_닫힘을_끄면_닫기를_예약하지_않는다(CommandType type) {
+        DeviceCommand command = new DeviceCommand(1L, type, CommandStatus.PENDING);
+        given(deviceCommandRepository.findById(102L)).willReturn(Optional.of(command));
+
+        new DeviceService(deviceCommandRepository, 0).completeCommand(102L);
+
+        verify(deviceCommandRepository, times(1)).save(any());
     }
 
     @Test
