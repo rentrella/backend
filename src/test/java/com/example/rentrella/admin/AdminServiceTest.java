@@ -48,7 +48,7 @@ class AdminServiceTest {
 
     @Test
     void 관리자_개방은_기존_명령을_취소하고_OPEN_명령을_보낸다() {
-        given(umbrellas.findByDeviceId(1L)).willReturn(Optional.of(new Umbrella(1L, UmbrellaStatus.AVAILABLE)));
+        given(umbrellas.findByDeviceIdForUpdate(1L)).willReturn(Optional.of(new Umbrella(1L, UmbrellaStatus.AVAILABLE)));
         DeviceCommand old = new DeviceCommand(1L, CommandStatus.PENDING);
         given(commands.findAllByDeviceIdAndStatus(1L, CommandStatus.PENDING)).willReturn(List.of(old));
 

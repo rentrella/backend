@@ -129,14 +129,26 @@ public class AdminService {
         user.changeEndBanned(endBanned == null ? LocalDate.now().plusDays(7) : endBanned);
     }
 
+    /** 대여·잠금 상태와 관계없이 칸을 연다. 자동 닫힘을 예약하지 않으므로 닫기 명령이 올 때까지 열려 있다. */
     @Transactional
     public void open(Long deviceId) {
-        umbrellas.findByDeviceId(deviceId)
+        replacePendingCommands(deviceId, new DeviceCommand(deviceId, CommandType.OPEN, CommandStatus.PENDING));
+    }
+
+    /** 대여·잠금 상태와 관계없이 칸을 바로 닫는다. 대여와 잠금 상태는 바꾸지 않는다. */
+    @Transactional
+    public void close(Long deviceId) {
+        replacePendingCommands(deviceId, DeviceCommand.closeAt(deviceId, LocalDateTime.now()));
+    }
+
+    /** 대기 중인 명령(자동 닫힘 예약 포함)을 모두 취소하고 관리자 명령만 남긴다. 대여·반납과 겹치지 않게 칸을 잠그고 처리한다. */
+    private void replacePendingCommands(Long deviceId, DeviceCommand command) {
+        umbrellas.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
         List<DeviceCommand> pending = commands.findAllByDeviceIdAndStatus(deviceId, CommandStatus.PENDING);
         pending.forEach(DeviceCommand::cancel);
         commands.saveAll(pending);
-        commands.save(new DeviceCommand(deviceId, CommandType.OPEN, CommandStatus.PENDING));
+        commands.save(command);
     }
 
     @Transactional
