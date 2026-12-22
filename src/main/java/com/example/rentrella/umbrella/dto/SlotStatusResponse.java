@@ -5,8 +5,15 @@ import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.time.LocalDateTime;
+
+/**
+ * @param closing  대여·반납으로 열린 칸이 자동으로 닫히기를 기다리는 중인지(대기 중인 CLOSE 명령이 있는지)
+ * @param closesAt 닫기 명령을 기기에 전달할 수 있게 되는 시각. 닫히는 중이 아니면 null
+ */
 public record SlotStatusResponse(Long deviceId, UmbrellaStatus status, LockReason lockReason, String lockNote,
-                                 RentalStatus rentalStatus, String rentalMessage) {
+                                 RentalStatus rentalStatus, String rentalMessage,
+                                 boolean closing, LocalDateTime closesAt) {
 
     public enum RentalStatus {
         RENTED("대여 중입니다."),
@@ -42,15 +49,14 @@ public record SlotStatusResponse(Long deviceId, UmbrellaStatus status, LockReaso
         };
     }
 
-    public static SlotStatusResponse of(Umbrella umbrella) {
-        return of(umbrella, null);
-    }
-
-    public static SlotStatusResponse of(Umbrella umbrella, RentalStatus rentalStatus) {
+    /** @param closesAt 대기 중인 닫기 명령의 전달 예정 시각. closing이 false면 무시한다. */
+    public static SlotStatusResponse of(Umbrella umbrella, RentalStatus rentalStatus,
+                                        boolean closing, LocalDateTime closesAt) {
         // 대여 중인 칸에 예약된 잠금 사유는 실제로 잠기기 전까지 노출하지 않는다.
         boolean locked = umbrella.getStatus() == UmbrellaStatus.LOCKED;
         return new SlotStatusResponse(umbrella.getDeviceId(), umbrella.getStatus(),
                 locked ? umbrella.getLockReason() : null, locked ? umbrella.getLockNote() : null,
-                rentalStatus, rentalStatus == null ? null : rentalStatus.message);
+                rentalStatus, rentalStatus == null ? null : rentalStatus.message,
+                closing, closing ? closesAt : null);
     }
 }
