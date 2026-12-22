@@ -34,7 +34,7 @@ class PushDispatchServiceTest {
 
         service.dispatchPending();
 
-        verify(gateway).send("token-1", "OVERDUE", "반납해 주세요");
+        verify(gateway).send("token-1", "OVERDUE", "반납해 주세요", null);
         assertThat(delivery.getStatus()).isEqualTo(PushDeliveryStatus.SENT);
     }
 
@@ -49,8 +49,24 @@ class PushDispatchServiceTest {
 
         service.dispatchPending();
 
-        verify(gateway, never()).send("old-token", "OVERDUE", "반납해 주세요");
+        verify(gateway, never()).send("old-token", "OVERDUE", "반납해 주세요", null);
         assertThat(delivery.getStatus()).isEqualTo(PushDeliveryStatus.FAILED);
+    }
+
+    @Test
+    void 문의_답변_푸시에_문의_ID를_전달한다() throws Exception {
+        User user = user(7L);
+        Notification notification = new Notification(user, "INQUIRY_ANSWERED", "답변", "inquiry-answer:42:uuid");
+        PushDelivery delivery = new PushDelivery(notification, "token-1", "hash");
+        given(gateway.available()).willReturn(true);
+        given(deliveries.findTop100ByStatusAndAttemptsLessThanOrderByIdAsc(PushDeliveryStatus.PENDING, 5))
+                .willReturn(List.of(delivery));
+        given(tokens.findByTokenHash("hash")).willReturn(Optional.of(new PushToken(user, "token-1")));
+
+        service.dispatchPending();
+
+        verify(gateway).send("token-1", "INQUIRY_ANSWERED", "답변", 42L);
+        assertThat(delivery.getStatus()).isEqualTo(PushDeliveryStatus.SENT);
     }
 
     private User user(Long id) {
