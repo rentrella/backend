@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -62,9 +63,11 @@ public class UmbrellaService {
                     .forEach(rental -> activeRentals.putIfAbsent(rental.getDeviceId(), rental));
         }
         LocalDateTime overdueCutoff = LocalDateTime.now().minusWeeks(1);
+        Map<Long, LocalDateTime> closing = pendingCloseTimes();
         return slots.stream()
                 .map(slot -> SlotStatusResponse.of(slot, slotRentalStatus(
-                        slot, activeRentals.get(slot.getDeviceId()), viewerId, overdueCutoff)))
+                        slot, activeRentals.get(slot.getDeviceId()), viewerId, overdueCutoff),
+                        closing.containsKey(slot.getDeviceId()), closing.get(slot.getDeviceId())))
                 .sorted(java.util.Comparator.comparing(SlotStatusResponse::deviceId))
                 .toList();
     }
@@ -104,7 +107,9 @@ public class UmbrellaService {
         String eventKey = "slot-locked:" + deviceId + ":" + java.util.UUID.randomUUID();
         userRepository.findAllByRole(UserRole.ADMIN)
                 .forEach(admin -> notifications.create(admin, "SLOT_LOCKED", message, eventKey + ":" + admin.getId()));
-        return SlotStatusResponse.of(umbrella);
+        Optional<DeviceCommand> close = pendingClose(deviceId);
+        return SlotStatusResponse.of(umbrella, null, close.isPresent(),
+                close.map(DeviceCommand::getAvailableAt).orElse(null));
     }
 
     @Transactional
@@ -182,8 +187,11 @@ public class UmbrellaService {
                     LocalDateTime dueAt = rentedAt.plusWeeks(1);
                     MyUmbrellaStatus status = !LocalDateTime.now().isBefore(dueAt)
                             ? MyUmbrellaStatus.OVERDUE : MyUmbrellaStatus.RENTING;
-                    return new MyRentalResponse(true, rental.getId(), rental.getUmbrella().getDeviceId(), status,
-                            rentedAt, dueAt, locked, lockAvailableAt, null, totalCount, availableCount);
+                    Long deviceId = rental.getUmbrella().getDeviceId();
+                    Optional<DeviceCommand> close = pendingClose(deviceId);
+                    return new MyRentalResponse(true, rental.getId(), deviceId, status,
+                            rentedAt, dueAt, locked, lockAvailableAt, null, totalCount, availableCount,
+                            close.isPresent(), close.map(DeviceCommand::getAvailableAt).orElse(null));
                 })
                 .orElseGet(() -> {
                     MyUmbrellaStatus status = locked || availableCount == 0
@@ -191,8 +199,29 @@ public class UmbrellaService {
                     String reason = locked ? "USER_LOCKED"
                             : availableCount == 0 ? "NO_AVAILABLE_UMBRELLA" : null;
                     return new MyRentalResponse(false, null, null, status, null, null,
-                            locked, lockAvailableAt, reason, totalCount, availableCount);
+                            locked, lockAvailableAt, reason, totalCount, availableCount, false, null);
                 });
+    }
+
+    /**
+     * 칸별로 대기 중인 자동 닫힘 CLOSE 명령의 전달 예정 시각. 키가 있으면 그 칸은 닫히는 중이다.
+     * 예정 시각이 지났어도 기기가 완료를 보고하기 전까지는 닫히는 중으로 본다(반납 차단과 같은 기준).
+     */
+    private Map<Long, LocalDateTime> pendingCloseTimes() {
+        Map<Long, LocalDateTime> closesAt = new HashMap<>();
+        deviceCommandRepository.findAllByStatusAndTypeOrderByIdAsc(CommandStatus.PENDING, CommandType.CLOSE.name())
+                .forEach(close -> {
+                    if (!closesAt.containsKey(close.getDeviceId())) {
+                        closesAt.put(close.getDeviceId(), close.getAvailableAt());
+                    }
+                });
+        return closesAt;
+    }
+
+    /** 해당 칸에 대기 중인 자동 닫힘 CLOSE 명령. 있으면 칸이 닫히는 중이다. */
+    private Optional<DeviceCommand> pendingClose(Long deviceId) {
+        return deviceCommandRepository.findFirstByDeviceIdAndStatusAndTypeOrderByIdAsc(
+                deviceId, CommandStatus.PENDING, CommandType.CLOSE.name());
     }
 
     private void cancelPendingCommands(Long deviceId) {

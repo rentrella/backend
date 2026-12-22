@@ -26,4 +26,10 @@ public interface DeviceCommandRepository extends JpaRepository<DeviceCommand, Lo
 
     /** 해당 칸에 아직 처리되지 않은 지정 종류의 명령이 있는지. type은 CommandType 이름 문자열. */
     boolean existsByDeviceIdAndStatusAndTypeIn(Long deviceId, CommandStatus status, java.util.Collection<String> types);
+
+    /** 지정 상태·종류의 명령 전체를 오래된 순으로. 칸 목록에서 닫히는 중인 칸을 한 번에 찾을 때 쓴다. */
+    List<DeviceCommand> findAllByStatusAndTypeOrderByIdAsc(CommandStatus status, String type);
+
+    /** 해당 칸의 지정 상태·종류 명령 중 가장 오래된 것. type은 CommandType 이름 문자열. */
+    Optional<DeviceCommand> findFirstByDeviceIdAndStatusAndTypeOrderByIdAsc(Long deviceId, CommandStatus status, String type);
 }
