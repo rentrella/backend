@@ -48,6 +48,20 @@ public class Notification {
         this.read = true;
     }
 
+    public Long getInquiryId() {
+        String prefix = switch (type) {
+            case "INQUIRY_ANSWERED" -> "inquiry-answer:";
+            case "INQUIRY_COMPLETED" -> "inquiry:";
+            default -> null;
+        };
+        if (prefix == null || eventKey == null || !eventKey.startsWith(prefix)) return null;
+        try {
+            return Long.valueOf(eventKey.substring(prefix.length()).split(":", 2)[0]);
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
+
     public void deleteIfRead() {
         if (read) this.deleted = true;
     }
