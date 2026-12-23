@@ -26,7 +26,7 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** 대여·반납으로 열린 칸이 자동으로 닫히기를 기다리는 동안 칸 상태에 closing과 closesAt이 표시되는지. */
-@SpringBootTest
+@SpringBootTest(properties = "app.device.auto-close-seconds=60")
 @Transactional
 class SlotClosingStatusTest {
 
