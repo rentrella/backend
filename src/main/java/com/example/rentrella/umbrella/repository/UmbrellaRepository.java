@@ -16,7 +16,8 @@ public interface UmbrellaRepository extends JpaRepository<Umbrella, Long> {
     @Query("select u from Umbrella u where u.deviceId = :deviceId")
     Optional<Umbrella> findByDeviceIdForUpdate(Long deviceId);
 
-    long countByStatus(com.example.rentrella.umbrella.entity.UmbrellaStatus status);
+    /** 지정 상태이면서 관리자가 관리 중이 아닌 칸의 수 */
+    long countByStatusAndManagedFalse(com.example.rentrella.umbrella.entity.UmbrellaStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from Umbrella u")

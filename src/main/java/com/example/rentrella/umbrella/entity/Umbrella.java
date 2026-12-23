@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDateTime;
 
@@ -36,6 +37,11 @@ public class Umbrella {
     @Column(name = "lock_note")
     private String lockNote;
 
+    /** 관리자가 강제로 열거나 닫은 뒤 관리 해제를 하기 전까지 true. 대여·잠금 상태와 별개이며 그동안 대여와 반납을 막는다. */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean managed;
+
     @Column(insertable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -45,6 +51,14 @@ public class Umbrella {
     public Umbrella(Long deviceId, UmbrellaStatus status) {
         this.deviceId = deviceId;
         this.status = status;
+    }
+
+    public void startManaging() {
+        this.managed = true;
+    }
+
+    public void stopManaging() {
+        this.managed = false;
     }
 
     public void rent() {

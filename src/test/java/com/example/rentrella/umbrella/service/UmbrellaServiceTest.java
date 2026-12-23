@@ -66,11 +66,11 @@ class UmbrellaServiceTest {
                 "내가 대여 중입니다.", "다른 사용자가 대여 중입니다.", "반납 기한이 지났습니다.");
         assertThat(slots).containsExactly(
                 new SlotStatusResponse(1L, UmbrellaStatus.RENTED, null, null,
-                        SlotStatusResponse.RentalStatus.RENTED_BY_ME, "내가 대여 중입니다.", false, null),
+                        SlotStatusResponse.RentalStatus.RENTED_BY_ME, "내가 대여 중입니다.", false, null, false),
                 new SlotStatusResponse(2L, UmbrellaStatus.RENTED, null, null,
-                        SlotStatusResponse.RentalStatus.RENTED_BY_OTHER, "다른 사용자가 대여 중입니다.", false, null),
+                        SlotStatusResponse.RentalStatus.RENTED_BY_OTHER, "다른 사용자가 대여 중입니다.", false, null, false),
                 new SlotStatusResponse(3L, UmbrellaStatus.RENTED, null, null,
-                        SlotStatusResponse.RentalStatus.OVERDUE, "반납 기한이 지났습니다.", false, null));
+                        SlotStatusResponse.RentalStatus.OVERDUE, "반납 기한이 지났습니다.", false, null, false));
     }
 
     private ActiveSlotRental slotRental(Long deviceId, Long userId, LocalDateTime rentedAt) {
@@ -90,7 +90,7 @@ class UmbrellaServiceTest {
         User user = user();
         given(users.findById(3L)).willReturn(Optional.of(user));
         given(umbrellas.count()).willReturn(10L);
-        given(umbrellas.countByStatus(UmbrellaStatus.AVAILABLE)).willReturn(4L);
+        given(umbrellas.countByStatusAndManagedFalse(UmbrellaStatus.AVAILABLE)).willReturn(4L);
         Rental rental = new Rental(user, new Umbrella(1L, UmbrellaStatus.RENTED), LocalDateTime.now().minusDays(2));
         given(rentals.findByUserIdAndReturnedAtIsNull(3L)).willReturn(Optional.of(rental));
 
@@ -111,7 +111,7 @@ class UmbrellaServiceTest {
     void 대여가_없으면_가용_우산과_사용자_잠금에_따라_상태를_반환한다() {
         User user = user();
         given(users.findById(3L)).willReturn(Optional.of(user));
-        given(umbrellas.countByStatus(UmbrellaStatus.AVAILABLE)).willReturn(2L, 0L, 2L);
+        given(umbrellas.countByStatusAndManagedFalse(UmbrellaStatus.AVAILABLE)).willReturn(2L, 0L, 2L);
 
         var available = service.myRental(3L);
         assertThat(available.status()).isEqualTo(MyUmbrellaStatus.AVAILABLE);
@@ -223,7 +223,7 @@ class UmbrellaServiceTest {
 
         assertThat(service.slots(3L)).containsExactly(
                 new SlotStatusResponse(1L, UmbrellaStatus.RENTED, null, null,
-                        SlotStatusResponse.RentalStatus.RENTED, "대여 중입니다.", false, null));
+                        SlotStatusResponse.RentalStatus.RENTED, "대여 중입니다.", false, null, false));
     }
 
     @Test
@@ -288,7 +288,7 @@ class UmbrellaServiceTest {
 
         var result = service.lockSlotByAdmin(99L, 2L, LockReason.BROKEN, "모터 고장");
 
-        assertThat(result).isEqualTo(new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.BROKEN, "모터 고장", null, null, false, null));
+        assertThat(result).isEqualTo(new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.BROKEN, "모터 고장", null, null, false, null, false));
         assertThat(device.isLocked()).isTrue();
         verify(notifications).create(org.mockito.ArgumentMatchers.eq(admin), org.mockito.ArgumentMatchers.eq("SLOT_LOCKED"),
                 org.mockito.ArgumentMatchers.contains("2번 칸"), any());
@@ -320,8 +320,8 @@ class UmbrellaServiceTest {
         given(umbrellas.findAll()).willReturn(java.util.List.of(locked, new Umbrella(1L, UmbrellaStatus.AVAILABLE)));
 
         assertThat(service.slots(3L)).containsExactly(
-                new SlotStatusResponse(1L, UmbrellaStatus.AVAILABLE, null, null, null, null, false, null),
-                new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.NO_UMBRELLA, "우산 없음", null, null, false, null));
+                new SlotStatusResponse(1L, UmbrellaStatus.AVAILABLE, null, null, null, null, false, null, false),
+                new SlotStatusResponse(2L, UmbrellaStatus.LOCKED, LockReason.NO_UMBRELLA, "우산 없음", null, null, false, null, false));
     }
 
     @Test
