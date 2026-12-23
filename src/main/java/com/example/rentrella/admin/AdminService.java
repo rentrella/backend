@@ -109,15 +109,16 @@ public class AdminService {
         lockUmbrella(deviceId, locked, null, null);
     }
 
-    /** reason을 생략하고 잠그면 ETC로 저장한다. 잠금 해제 시 사유와 메모는 비운다. */
+    /**
+     * reason을 생략하고 잠그면 ETC로 저장한다. 잠금 해제 시 사유와 메모는 비운다.
+     * 대여 중인 칸도 바로 잠그며, 대여는 유지되고 해제하면 대여 중으로 돌아간다.
+     */
     @Transactional
     public void lockUmbrella(Long deviceId, boolean locked, LockReason reason, String note) {
         Umbrella umbrella = umbrellas.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
-        if (locked && umbrella.getStatus() == UmbrellaStatus.RENTED) {
-            throw new IllegalStateException("대여 중인 칸은 잠글 수 없습니다.");
-        }
-        if (locked) umbrella.lock(reason == null ? LockReason.ETC : reason, note); else umbrella.unlock();
+        if (locked) umbrella.lock(reason == null ? LockReason.ETC : reason, note);
+        else umbrella.unlock(rentals.existsByUmbrellaDeviceIdAndReturnedAtIsNull(deviceId));
         devices.findById(deviceId).ifPresent(device -> device.setLocked(locked));
     }
 
@@ -126,7 +127,7 @@ public class AdminService {
         for (Umbrella umbrella : umbrellas.findAllForUpdate()) {
             if (locked && umbrella.getStatus() == UmbrellaStatus.AVAILABLE) umbrella.lock(LockReason.ALL_LOCKED, null);
             if (locked && umbrella.getStatus() == UmbrellaStatus.RENTED) umbrella.reserveLock(LockReason.ALL_LOCKED);
-            if (!locked) umbrella.unlock();
+            if (!locked) umbrella.unlock(rentals.existsByUmbrellaDeviceIdAndReturnedAtIsNull(umbrella.getDeviceId()));
             devices.findById(umbrella.getDeviceId()).ifPresent(device -> device.setLocked(locked));
         }
     }
