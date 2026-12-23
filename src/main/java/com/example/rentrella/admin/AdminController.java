@@ -113,6 +113,12 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("status", "success"));
     }
 
+    @PatchMapping("/close")
+    public ResponseEntity<?> closeUmbrellaSlot(@Valid @RequestBody SlotId request) {
+        service.close(request.deviceId());
+        return ResponseEntity.ok(Map.of("status", "success"));
+    }
+
     @PostMapping("/message")
     public ResponseEntity<?> message(@Valid @RequestBody Message request) {
         service.message(request.userId(), request.text());

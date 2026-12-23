@@ -8,7 +8,7 @@
 - `lockReason`과 `lockNote`는 잠금 사유와 메모입니다. 대여 중인 칸에는 `rentalStatus`와 표시용 `rentalMessage`가 추가됩니다.
 - `rentalStatus`는 기한이 지난 미반납 대여면 `OVERDUE`, 그 외에는 로그인한 사용자 본인의 대여면 `RENTED_BY_ME`, 다른 사용자면 `RENTED_BY_OTHER`입니다. 활성 대여 기록을 찾을 수 없는 대여 중 칸은 `RENTED`로 표시합니다. 대여 중이 아닌 칸의 두 대여 필드는 `null`입니다.
 - `message`는 모든 칸에 표시할 안내 문구입니다. 잠긴 칸은 입력된 메모 또는 잠금 사유별 기본 문구를, 대여 중인 칸은 본인·타인의 대여 여부나 연체 여부에 따른 문구를 반환합니다. 대여자의 이름은 응답에 포함하지 않습니다.
-- `closing`은 칸이 자동으로 닫히기를 기다리는 중인지입니다. 기기가 `RENT` 또는 `RETURN`의 완료를 보고한 뒤 `CLOSE` 명령의 완료를 보고하기 전까지 `true`입니다. `closesAt`은 그 `CLOSE` 명령을 기기에 전달할 수 있게 되는 시각이고, 닫히는 중이 아니면 `null`입니다. 이 시각이 지났어도 기기가 `CLOSE`의 완료를 보고하기 전까지는 `closing`이 `true`입니다. 칸 잠금 응답에도 같은 두 필드가 있습니다.
+- `closing`은 칸이 자동으로 닫히기를 기다리는 중인지입니다. 기기가 `RENT` 또는 `RETURN`의 완료를 보고한 뒤, 또는 관리자가 강제로 닫은 뒤 `CLOSE` 명령의 완료를 보고하기 전까지 `true`입니다. `closesAt`은 그 `CLOSE` 명령을 기기에 전달할 수 있게 되는 시각이고, 닫히는 중이 아니면 `null`입니다. 이 시각이 지났어도 기기가 `CLOSE`의 완료를 보고하기 전까지는 `closing`이 `true`입니다. 칸 잠금 응답에도 같은 두 필드가 있습니다.
 - `GET /umbrella/me`: 대여 중이면 그 칸의 `closing`과 `closesAt`을 같은 기준으로 반환합니다. 대여 중이 아니면 `false`와 `null`입니다. 반납한 뒤 닫히는 중인 칸은 `GET /umbrella/slots`에서 확인합니다.
 - `POST /umbrella/slots/{deviceId}/lock`: 관리자만 `reason`과 선택 항목인 `note`를 보내 특정 칸을 잠글 수 있습니다. 일반 사용자에게는 `403 Forbidden`을 반환합니다.
 - `PATCH /admin/lock/umbrella`: 관리자가 `{ "deviceId": 1, "locked": false }`를 보내 칸 잠금을 해제합니다.
@@ -18,9 +18,11 @@
 - `GET /api/commands/latest?deviceId=1`: 기기가 처리할 명령을 조회합니다. `type`은 `RENT`, `RETURN`, `OPEN`, `CLOSE` 중 하나입니다.
 - 기기가 `RENT` 또는 `RETURN` 명령의 완료를 보고하면 서버가 60초 뒤에 전달할 `CLOSE` 명령을 예약합니다. 기기는 `CLOSE`를 받으면 칸을 닫고, 다른 명령과 같이 `POST /api/commands/{commandId}/complete`로 완료를 보고합니다.
 - `RENT`와 `RETURN`의 완료는 칸을 연 직후에 보고해야 합니다. 보고 시점부터 60초를 셉니다.
-- `CLOSE`가 처리되기 전에 같은 칸에 대여·반납·관리자 열기 요청이 오면 예약된 `CLOSE`는 취소됩니다.
+- `CLOSE`가 처리되기 전에 같은 칸에 대여·반납·관리자 열기·닫기 요청이 오면 예약된 `CLOSE`는 취소됩니다.
 - 대여로 칸이 열려 있는 동안(`RENT` 대기 또는 자동 닫힘 `CLOSE` 대기)에는 반납 요청(`POST /umbrella/return`)을 `409 Conflict` "우산 칸이 닫힌 뒤에 반납할 수 있습니다."로 거절합니다. 칸이 닫히거나 관리자가 열기(`OPEN`)로 대기 명령을 취소하면 반납할 수 있습니다.
-- 관리자 열기(`OPEN`)의 완료 뒤에는 `CLOSE`를 예약하지 않습니다.
+- `PATCH /admin/open`, `PATCH /admin/close`: 관리자가 `{ "deviceId": 1 }`을 보내 칸을 강제로 열거나 닫습니다. 대여 중이거나 잠긴 칸에도 동작하고, 그 칸의 대기 명령(예약된 `CLOSE` 포함)을 모두 취소한 뒤 `OPEN` 또는 `CLOSE` 하나만 바로 전달합니다. 대여와 잠금 상태는 바꾸지 않습니다.
+- 관리자 열기(`OPEN`)의 완료 뒤에는 `CLOSE`를 예약하지 않습니다. 관리자가 닫거나 이후 대여·반납의 자동 닫힘이 실행될 때까지 열려 있습니다. 기기도 `OPEN`을 받으면 스스로 닫지 말고 열어 두어야 합니다.
+- 관리자 닫기(`CLOSE`)도 기기가 완료를 보고하기 전까지 `closing`이 `true`이고, `closesAt`은 관리자가 요청한 시각입니다. 대여 중인 칸이면 그동안 반납 요청은 `409 Conflict`입니다.
 - 반납할 때 키를 다시 꽂았는지는 확인하지 않습니다. 키가 없어도 `RETURN` 완료 60초 뒤에 `CLOSE`를 전달합니다.
 - 실제로 닫히는 시각은 60초가 지난 뒤 기기가 처음 명령을 조회하는 때입니다.
 - 시간은 환경 변수 `AUTO_CLOSE_SECONDS`로 바꿀 수 있고, `0`이면 자동 닫힘을 끕니다. `CLOSE`를 처리하지 못하는 기기가 있으면 `0`으로 두고 배포하세요.
