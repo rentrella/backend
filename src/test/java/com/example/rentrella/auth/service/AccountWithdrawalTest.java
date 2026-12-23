@@ -8,7 +8,11 @@ import com.example.rentrella.auth.domain.EmailVerificationPurpose;
 import com.example.rentrella.auth.domain.RefreshToken;
 import com.example.rentrella.auth.domain.User;
 import com.example.rentrella.auth.domain.UserRole;
+import com.example.rentrella.auth.domain.WithdrawnAdmin;
+import com.example.rentrella.auth.dto.DataGsmStudent;
+import com.example.rentrella.auth.dto.LoginRequest;
 import com.example.rentrella.auth.security.JwtTokenProvider;
+import com.example.rentrella.auth.security.Sha256Hash;
 import com.example.rentrella.inquiry.Inquiry;
 import com.example.rentrella.umbrella.entity.LossReport;
 import com.example.rentrella.umbrella.entity.LossReportCategory;
@@ -21,9 +25,12 @@ import jakarta.persistence.EntityManager;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,6 +41,8 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
@@ -46,6 +55,8 @@ class AccountWithdrawalTest {
     @Autowired MockMvc mockMvc;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JwtTokenProvider jwtTokenProvider;
+    @Autowired AuthService authService;
+    @MockitoBean DataGsmStudentClient dataGsmStudentClient;
 
     @Test
     void 서버_오류_디스패치는_인증_실패로_바뀌지_않는다() throws Exception {
@@ -140,6 +151,49 @@ class AccountWithdrawalTest {
 
         assertThat(entityManager.find(User.class, user.getId())).isNotNull();
         assertThat(count("Rental", "user.id", user.getId())).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(UserRole.class)
+    void 동일한_이메일로_재가입하면_기존_역할을_유지한다(UserRole role) throws Exception {
+        String email = "s123@gsm.hs.kr";
+        User user = User.builder().email(email).name("학생").role(role)
+                .password(passwordEncoder.encode("password123")).build();
+        entityManager.persist(user);
+        given(dataGsmStudentClient.fetchStudentByEmail(email))
+                .willReturn(new DataGsmStudent(123L, "학생", email, 1, 1, 1, 1101));
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Long oldId = user.getId();
+            String oldToken = jwtTokenProvider.createAccessToken(user);
+            entityManager.flush();
+            mockMvc.perform(delete("/auth/account").header("Authorization", "Bearer " + oldToken)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"password123\"}"))
+                    .andExpect(status().isNoContent());
+
+            entityManager.clear();
+            assertThat(entityManager.find(User.class, oldId)).isNull();
+            assertThat(entityManager.find(WithdrawnAdmin.class, WithdrawnAdmin.emailHash(email)) != null)
+                    .isEqualTo(role == UserRole.ADMIN);
+            mockMvc.perform(get("/profile").header("Authorization", "Bearer " + oldToken))
+                    .andExpect(status().isUnauthorized());
+
+            entityManager.persist(EmailVerificationCode.builder().email(email).codeHash(Sha256Hash.value("123456"))
+                    .purpose(EmailVerificationPurpose.SIGNUP).expiresAt(LocalDateTime.now().plusMinutes(3)).build());
+            mockMvc.perform(post("/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"verificationCode\":\"123456\"}"))
+                    .andExpect(status().isOk());
+
+            String token = authService.login(new LoginRequest(email, "password123")).accessToken();
+            var authenticated = jwtTokenProvider.toAuthenticatedUser(token);
+            assertThat(authenticated.role()).isEqualTo(role);
+            assertThat(authenticated.id()).isNotEqualTo(oldId);
+            assertThat(entityManager.find(WithdrawnAdmin.class, WithdrawnAdmin.emailHash(email))).isNull();
+            mockMvc.perform(get("/admin/inquiry").header("Authorization", "Bearer " + token))
+                    .andExpect(role == UserRole.ADMIN ? status().isOk() : status().isForbidden());
+            user = entityManager.find(User.class, authenticated.id());
+            assertThat(user.getRole()).isEqualTo(role);
+        }
     }
 
     @Test

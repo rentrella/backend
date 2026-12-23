@@ -9,6 +9,8 @@ import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
 import com.example.rentrella.device.repository.DeviceRepository;
 import com.example.rentrella.admin.dto.response.RentalLogResponse;
+import com.example.rentrella.admin.dto.response.AdminStudentResponse;
+import org.springframework.data.domain.Sort;
 import com.example.rentrella.inquiry.InquiryService;
 import com.example.rentrella.inquiry.InquiryResponse;
 import com.example.rentrella.umbrella.entity.LockReason;
@@ -40,6 +42,13 @@ public class AdminService {
     private final RentalLogRepository legacyLogs;
 
     public List<InquiryResponse> inquiries() { return inquiries.visible(); }
+
+    @Transactional(readOnly = true)
+    public List<AdminStudentResponse> students() {
+        return users.findAll(Sort.by("studentNumber", "name", "id")).stream()
+                .map(AdminStudentResponse::of)
+                .toList();
+    }
     public void completeInquiry(Long id) { inquiries.complete(id); }
     public InquiryResponse answerInquiry(Long id, String content) { return inquiries.answer(id, content); }
 
@@ -129,19 +138,41 @@ public class AdminService {
         user.changeEndBanned(endBanned == null ? LocalDate.now().plusDays(7) : endBanned);
     }
 
+    /** 대여·잠금 상태와 관계없이 칸을 연다. 자동 닫힘을 예약하지 않으므로 닫기 명령이 올 때까지 열려 있다. */
     @Transactional
     public void open(Long deviceId) {
-        umbrellas.findByDeviceId(deviceId)
+        replacePendingCommands(deviceId, new DeviceCommand(deviceId, CommandType.OPEN, CommandStatus.PENDING));
+    }
+
+    /** 대여·잠금 상태와 관계없이 칸을 바로 닫는다. 대여와 잠금 상태는 바꾸지 않는다. */
+    @Transactional
+    public void close(Long deviceId) {
+        replacePendingCommands(deviceId, DeviceCommand.closeAt(deviceId, LocalDateTime.now()));
+    }
+
+    /** 대기 중인 명령(자동 닫힘 예약 포함)을 모두 취소하고 관리자 명령만 남긴다. 대여·반납과 겹치지 않게 칸을 잠그고 처리한다. */
+    private void replacePendingCommands(Long deviceId, DeviceCommand command) {
+        umbrellas.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
         List<DeviceCommand> pending = commands.findAllByDeviceIdAndStatus(deviceId, CommandStatus.PENDING);
         pending.forEach(DeviceCommand::cancel);
         commands.saveAll(pending);
-        commands.save(new DeviceCommand(deviceId, CommandType.OPEN, CommandStatus.PENDING));
+        commands.save(command);
     }
 
     @Transactional
     public void message(Long userId, String text) {
         User user = users.findById(userId).orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
         notifications.create(user, "ADMIN_MESSAGE", text, "message:" + java.util.UUID.randomUUID());
+    }
+
+    @Transactional
+    public int broadcastMessage(String text) {
+        List<User> students = users.findAll();
+        String eventKey = "broadcast:" + java.util.UUID.randomUUID() + ":";
+        for (User student : students) {
+            notifications.create(student, "ADMIN_MESSAGE", text, eventKey + student.getId());
+        }
+        return students.size();
     }
 }
