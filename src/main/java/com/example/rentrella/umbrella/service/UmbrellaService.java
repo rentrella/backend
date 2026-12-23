@@ -58,7 +58,7 @@ public class UmbrellaService {
     public List<SlotStatusResponse> slots(Long viewerId) {
         List<Umbrella> slots = umbrellaRepository.findAll();
         Map<Long, ActiveSlotRental> activeRentals = new HashMap<>();
-        if (slots.stream().anyMatch(slot -> slot.getStatus() == UmbrellaStatus.RENTED)) {
+        if (slots.stream().anyMatch(slot -> slot.getStatus() != UmbrellaStatus.AVAILABLE)) {
             rentalRepository.findActiveSlotRentals()
                     .forEach(rental -> activeRentals.putIfAbsent(rental.getDeviceId(), rental));
         }
@@ -74,15 +74,18 @@ public class UmbrellaService {
 
     private SlotStatusResponse.RentalStatus slotRentalStatus(
             Umbrella slot, ActiveSlotRental rental, Long viewerId, LocalDateTime overdueCutoff) {
-        if (slot.getStatus() != UmbrellaStatus.RENTED) return null;
-        if (rental == null) return SlotStatusResponse.RentalStatus.RENTED;
+        if (slot.getStatus() == UmbrellaStatus.AVAILABLE) return null;
+        // 잠긴 칸은 대여 중에 잠근 경우에만 대여 기록이 있다.
+        if (rental == null) {
+            return slot.getStatus() == UmbrellaStatus.RENTED ? SlotStatusResponse.RentalStatus.RENTED : null;
+        }
         if (!rental.getRentedAt().isAfter(overdueCutoff)) return SlotStatusResponse.RentalStatus.OVERDUE;
         return rental.getUserId().equals(viewerId)
                 ? SlotStatusResponse.RentalStatus.RENTED_BY_ME
                 : SlotStatusResponse.RentalStatus.RENTED_BY_OTHER;
     }
 
-    /** 관리자가 칸을 잠그고 운영 알림을 남긴다. */
+    /** 관리자가 칸을 잠그고 운영 알림을 남긴다. 대여 중인 칸도 잠글 수 있고, 대여는 유지되지만 잠금을 풀 때까지 반납할 수 없다. */
     @Transactional
     public SlotStatusResponse lockSlotByAdmin(Long adminId, Long deviceId, LockReason reason, String note) {
         User operator = userRepository.findById(adminId)
@@ -93,9 +96,6 @@ public class UmbrellaService {
         }
         Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 우산 칸입니다."));
-        if (umbrella.getStatus() == UmbrellaStatus.RENTED) {
-            throw new IllegalStateException("대여 중인 칸은 잠글 수 없습니다.");
-        }
         if (umbrella.getStatus() == UmbrellaStatus.LOCKED) {
             throw new IllegalStateException("이미 잠긴 칸입니다.");
         }
@@ -108,7 +108,10 @@ public class UmbrellaService {
         userRepository.findAllByRole(UserRole.ADMIN)
                 .forEach(admin -> notifications.create(admin, "SLOT_LOCKED", message, eventKey + ":" + admin.getId()));
         Optional<DeviceCommand> close = pendingClose(deviceId);
-        return SlotStatusResponse.of(umbrella, null, close.isPresent(),
+        ActiveSlotRental rental = rentalRepository.findActiveSlotRentals().stream()
+                .filter(active -> active.getDeviceId().equals(deviceId)).findFirst().orElse(null);
+        return SlotStatusResponse.of(umbrella,
+                slotRentalStatus(umbrella, rental, adminId, LocalDateTime.now().minusWeeks(1)), close.isPresent(),
                 close.map(DeviceCommand::getAvailableAt).orElse(null));
     }
 
@@ -153,6 +156,9 @@ public class UmbrellaService {
         Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
         requireNotManaged(umbrella);
+        if (umbrella.getStatus() == UmbrellaStatus.LOCKED) {
+            throw new IllegalStateException("관리자가 잠근 칸입니다. 잠금이 해제된 뒤 반납해 주세요.");
+        }
         // 대여로 칸이 열려 있는 동안(RENT 명령 대기 또는 자동 닫힘 CLOSE 대기)에는 반납을 받지 않는다.
         // 이 시간에 반납하면 닫기 예약이 취소되고 대여가 바로 끝나 버린다.
         if (deviceCommandRepository.existsByDeviceIdAndStatusAndTypeIn(deviceId, CommandStatus.PENDING,
@@ -191,8 +197,9 @@ public class UmbrellaService {
                             ? MyUmbrellaStatus.OVERDUE : MyUmbrellaStatus.RENTING;
                     Long deviceId = rental.getUmbrella().getDeviceId();
                     Optional<DeviceCommand> close = pendingClose(deviceId);
+                    String reason = rental.getUmbrella().getStatus() == UmbrellaStatus.LOCKED ? "SLOT_LOCKED" : null;
                     return new MyRentalResponse(true, rental.getId(), deviceId, status,
-                            rentedAt, dueAt, locked, lockAvailableAt, null, totalCount, availableCount,
+                            rentedAt, dueAt, locked, lockAvailableAt, reason, totalCount, availableCount,
                             close.isPresent(), close.map(DeviceCommand::getAvailableAt).orElse(null));
                 })
                 .orElseGet(() -> {
