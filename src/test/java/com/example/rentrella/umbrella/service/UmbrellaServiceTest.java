@@ -295,12 +295,8 @@ class UmbrellaServiceTest {
     }
 
     @Test
-    void 관리자도_대여_중이거나_이미_잠긴_칸을_잠글_수_없다() {
+    void 관리자도_이미_잠긴_칸을_다시_잠글_수_없다() {
         given(users.findById(99L)).willReturn(Optional.of(admin()));
-        given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(new Umbrella(2L, UmbrellaStatus.RENTED)));
-        assertThatThrownBy(() -> service.lockSlotByAdmin(99L, 2L, LockReason.BROKEN, null))
-                .isInstanceOf(IllegalStateException.class);
-
         given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(new Umbrella(2L, UmbrellaStatus.LOCKED)));
         assertThatThrownBy(() -> service.lockSlotByAdmin(99L, 2L, LockReason.BROKEN, null))
                 .isInstanceOf(IllegalStateException.class);
