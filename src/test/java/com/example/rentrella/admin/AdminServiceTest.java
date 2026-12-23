@@ -26,6 +26,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import org.springframework.data.domain.Sort;
 
 @ExtendWith(MockitoExtension.class)
 class AdminServiceTest {
@@ -35,6 +38,36 @@ class AdminServiceTest {
     @Mock RentalRepository rentals;
     @Mock NotificationService notifications;
     @InjectMocks AdminService service;
+
+    @Test
+    void 전체_학생_명단은_가입_여부와_학생_식별자를_반환한다() {
+        User registered = User.builder().name("가입 학생").studentNumber("1101").password("encoded").build();
+        User unregistered = User.builder().name("미가입 학생").studentNumber("1102").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(registered, "id", 1L);
+        org.springframework.test.util.ReflectionTestUtils.setField(unregistered, "id", 2L);
+        given(users.findAll(Sort.by("studentNumber", "name", "id"))).willReturn(List.of(registered, unregistered));
+
+        var result = service.students();
+
+        assertThat(result).hasSize(2);
+        assertThat(result.getFirst().userId()).isEqualTo(1L);
+        assertThat(result.getFirst().registered()).isTrue();
+        assertThat(result.getLast().registered()).isFalse();
+    }
+
+    @Test
+    void 전체_메시지는_모든_학생의_알림을_생성한다() {
+        User first = User.builder().name("학생1").build();
+        User second = User.builder().name("학생2").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(first, "id", 1L);
+        org.springframework.test.util.ReflectionTestUtils.setField(second, "id", 2L);
+        given(users.findAll()).willReturn(List.of(first, second));
+
+        assertThat(service.broadcastMessage("공지")).isEqualTo(2);
+
+        verify(notifications).create(eq(first), eq("ADMIN_MESSAGE"), eq("공지"), startsWith("broadcast:"));
+        verify(notifications).create(eq(second), eq("ADMIN_MESSAGE"), eq("공지"), startsWith("broadcast:"));
+    }
 
     @Test
     void 종료일을_지정하지_않으면_7일_대여금지한다() {

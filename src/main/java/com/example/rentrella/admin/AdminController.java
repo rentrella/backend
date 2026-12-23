@@ -31,11 +31,15 @@ public class AdminController {
     public record UserLock(@NotNull @Positive Long userId, LocalDate endBanned) {}
     public record SlotId(@NotNull @Positive Long deviceId) {}
     public record Message(@NotNull @Positive Long userId, @NotBlank @Size(max = 1000) String text) {}
+    public record BroadcastMessage(@NotBlank @Size(max = 1000) String text) {}
     public record LossReportUpdate(@NotNull LossReportStatus status, @Size(max = 1000) String note) {}
     public record OverdueReview(@NotBlank @Size(max = 1000) String note) {}
 
     @GetMapping("/inquiry")
     public ResponseEntity<?> getInquiries() { return ResponseEntity.ok(service.inquiries()); }
+
+    @GetMapping("/students")
+    public ResponseEntity<?> getStudents() { return ResponseEntity.ok(service.students()); }
 
     @PatchMapping("/inquiry/complete")
     public ResponseEntity<?> completeInquiry(@Valid @RequestBody InquiryId request) {
@@ -113,5 +117,10 @@ public class AdminController {
     public ResponseEntity<?> message(@Valid @RequestBody Message request) {
         service.message(request.userId(), request.text());
         return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/message/all")
+    public ResponseEntity<?> broadcastMessage(@Valid @RequestBody BroadcastMessage request) {
+        return ResponseEntity.accepted().body(Map.of("recipientCount", service.broadcastMessage(request.text())));
     }
 }

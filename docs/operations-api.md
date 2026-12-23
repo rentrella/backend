@@ -40,6 +40,10 @@
 
 ## 푸시 알림
 
+- `GET /admin/students`: DB에 저장된 전체 학생 명단을 학번·이름순으로 조회합니다. 각 항목에는 `userId`, `name`, `studentNumber`, `registered`가 포함됩니다. 미가입 학생도 조회됩니다.
+- `POST /admin/message`: `{ "userId": 1, "text": "안내 메시지" }`로 학생 한 명에게 알림을 생성합니다. 성공 시 `202 Accepted`를 반환합니다.
+- `POST /admin/message/all`: `{ "text": "전체 공지" }`로 저장된 전체 학생에게 알림을 생성합니다. 성공 시 `202 Accepted`와 `{ "recipientCount": 120 }`을 반환합니다. 메시지는 공백을 제외한 내용이 있어야 하며 최대 1000자입니다.
+
 - `POST /alarm/push-tokens`: `{ "token": "FCM registration token" }`으로 로그인한 사용자의 푸시 토큰을 등록합니다.
 - `DELETE /alarm/push-tokens`: 같은 요청 본문으로 토큰 등록을 해제합니다.
 - 기존 알림 기록이 생성되면 등록된 토큰마다 발송 작업을 생성합니다. Firebase Cloud Messaging을 설정한 경우 기본 10초 주기로 발송을 시도하고, 실패하면 최대 5회까지 재시도합니다. 토큰을 해제하거나 다른 사용자에게 옮긴 경우 이전 사용자의 대기 작업은 발송하지 않습니다.

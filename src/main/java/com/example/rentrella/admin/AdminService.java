@@ -9,6 +9,8 @@ import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
 import com.example.rentrella.device.repository.DeviceRepository;
 import com.example.rentrella.admin.dto.response.RentalLogResponse;
+import com.example.rentrella.admin.dto.response.AdminStudentResponse;
+import org.springframework.data.domain.Sort;
 import com.example.rentrella.inquiry.InquiryService;
 import com.example.rentrella.inquiry.InquiryResponse;
 import com.example.rentrella.umbrella.entity.LockReason;
@@ -40,6 +42,13 @@ public class AdminService {
     private final RentalLogRepository legacyLogs;
 
     public List<InquiryResponse> inquiries() { return inquiries.visible(); }
+
+    @Transactional(readOnly = true)
+    public List<AdminStudentResponse> students() {
+        return users.findAll(Sort.by("studentNumber", "name", "id")).stream()
+                .map(AdminStudentResponse::of)
+                .toList();
+    }
     public void completeInquiry(Long id) { inquiries.complete(id); }
     public InquiryResponse answerInquiry(Long id, String content) { return inquiries.answer(id, content); }
 
@@ -143,5 +152,15 @@ public class AdminService {
     public void message(Long userId, String text) {
         User user = users.findById(userId).orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
         notifications.create(user, "ADMIN_MESSAGE", text, "message:" + java.util.UUID.randomUUID());
+    }
+
+    @Transactional
+    public int broadcastMessage(String text) {
+        List<User> students = users.findAll();
+        String eventKey = "broadcast:" + java.util.UUID.randomUUID() + ":";
+        for (User student : students) {
+            notifications.create(student, "ADMIN_MESSAGE", text, eventKey + student.getId());
+        }
+        return students.size();
     }
 }
