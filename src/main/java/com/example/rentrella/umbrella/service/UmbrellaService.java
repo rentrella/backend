@@ -49,7 +49,7 @@ public class UmbrellaService {
     @Transactional(readOnly = true)
     public Map<String, Object> available() {
         List<Long> deviceIds = umbrellaRepository.findAll().stream()
-                .filter(u -> u.getStatus() == UmbrellaStatus.AVAILABLE)
+                .filter(u -> u.getStatus() == UmbrellaStatus.AVAILABLE && !u.isManaged())
                 .map(Umbrella::getDeviceId).toList();
         return Map.of("count", deviceIds.size(), "deviceIds", deviceIds);
     }
@@ -124,6 +124,7 @@ public class UmbrellaService {
         }
         Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 우산 칸입니다."));
+        requireNotManaged(umbrella);
         if (umbrella.getStatus() != UmbrellaStatus.AVAILABLE) {
             throw new IllegalStateException("대여할 수 없는 칸입니다.");
         }
@@ -151,6 +152,7 @@ public class UmbrellaService {
         }
         Umbrella umbrella = umbrellaRepository.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
+        requireNotManaged(umbrella);
         // 대여로 칸이 열려 있는 동안(RENT 명령 대기 또는 자동 닫힘 CLOSE 대기)에는 반납을 받지 않는다.
         // 이 시간에 반납하면 닫기 예약이 취소되고 대여가 바로 끝나 버린다.
         if (deviceCommandRepository.existsByDeviceIdAndStatusAndTypeIn(deviceId, CommandStatus.PENDING,
@@ -180,7 +182,7 @@ public class UmbrellaService {
         boolean locked = endBanned != null && !endBanned.isBefore(today);
         LocalDateTime lockAvailableAt = locked ? endBanned.plusDays(1).atStartOfDay() : null;
         long totalCount = umbrellaRepository.count();
-        long availableCount = umbrellaRepository.countByStatus(UmbrellaStatus.AVAILABLE);
+        long availableCount = umbrellaRepository.countByStatusAndManagedFalse(UmbrellaStatus.AVAILABLE);
         return rentalRepository.findByUserIdAndReturnedAtIsNull(userId)
                 .map(rental -> {
                     LocalDateTime rentedAt = rental.getRentedAt();
@@ -222,6 +224,13 @@ public class UmbrellaService {
     private Optional<DeviceCommand> pendingClose(Long deviceId) {
         return deviceCommandRepository.findFirstByDeviceIdAndStatusAndTypeOrderByIdAsc(
                 deviceId, CommandStatus.PENDING, CommandType.CLOSE.name());
+    }
+
+    /** 관리자가 관리 해제를 하기 전까지 사용자는 그 칸에서 대여도 반납도 할 수 없다. */
+    private static void requireNotManaged(Umbrella umbrella) {
+        if (umbrella.isManaged()) {
+            throw new IllegalStateException("관리자가 관리 중인 칸입니다. 관리가 끝난 뒤 이용해 주세요.");
+        }
     }
 
     private void cancelPendingCommands(Long deviceId) {

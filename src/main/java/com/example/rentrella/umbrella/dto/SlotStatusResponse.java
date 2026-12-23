@@ -10,10 +10,11 @@ import java.time.LocalDateTime;
 /**
  * @param closing  대여·반납으로 열린 칸이 자동으로 닫히기를 기다리는 중인지(대기 중인 CLOSE 명령이 있는지)
  * @param closesAt 닫기 명령을 기기에 전달할 수 있게 되는 시각. 닫히는 중이 아니면 null
+ * @param managed  관리자가 강제로 열거나 닫은 뒤 아직 관리 해제를 하지 않았는지. true면 대여와 반납을 할 수 없다
  */
 public record SlotStatusResponse(Long deviceId, UmbrellaStatus status, LockReason lockReason, String lockNote,
                                  RentalStatus rentalStatus, String rentalMessage,
-                                 boolean closing, LocalDateTime closesAt) {
+                                 boolean closing, LocalDateTime closesAt, boolean managed) {
 
     public enum RentalStatus {
         RENTED("대여 중입니다."),
@@ -30,6 +31,7 @@ public record SlotStatusResponse(Long deviceId, UmbrellaStatus status, LockReaso
 
     @JsonProperty("message")
     public String message() {
+        if (managed) return "관리자가 관리 중인 칸이에요";
         return switch (status) {
             case AVAILABLE -> "대여 가능합니다.";
             case RENTED -> rentalMessage == null ? "대여 중입니다." : rentalMessage;
@@ -54,9 +56,12 @@ public record SlotStatusResponse(Long deviceId, UmbrellaStatus status, LockReaso
                                         boolean closing, LocalDateTime closesAt) {
         // 대여 중인 칸에 예약된 잠금 사유는 실제로 잠기기 전까지 노출하지 않는다.
         boolean locked = umbrella.getStatus() == UmbrellaStatus.LOCKED;
-        return new SlotStatusResponse(umbrella.getDeviceId(), umbrella.getStatus(),
+        // 관리 중인 빈 칸은 managed를 모르는 앱에서도 대여할 수 없는 칸으로 보이도록 LOCKED로 알린다.
+        UmbrellaStatus status = umbrella.isManaged() && umbrella.getStatus() == UmbrellaStatus.AVAILABLE
+                ? UmbrellaStatus.LOCKED : umbrella.getStatus();
+        return new SlotStatusResponse(umbrella.getDeviceId(), status,
                 locked ? umbrella.getLockReason() : null, locked ? umbrella.getLockNote() : null,
                 rentalStatus, rentalStatus == null ? null : rentalStatus.message,
-                closing, closing ? closesAt : null);
+                closing, closing ? closesAt : null, umbrella.isManaged());
     }
 }

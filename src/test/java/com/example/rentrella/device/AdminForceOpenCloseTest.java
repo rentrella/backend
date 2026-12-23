@@ -9,6 +9,7 @@ import com.example.rentrella.device.entity.CommandType;
 import com.example.rentrella.device.entity.DeviceCommand;
 import com.example.rentrella.device.repository.DeviceCommandRepository;
 import com.example.rentrella.device.service.DeviceService;
+import com.example.rentrella.umbrella.dto.SlotStatusResponse;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.example.rentrella.umbrella.repository.UmbrellaRepository;
@@ -16,6 +17,7 @@ import com.example.rentrella.umbrella.service.UmbrellaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,6 +82,7 @@ class AdminForceOpenCloseTest {
         assertNoPendingCommands();
         assertThat(slotStatus()).isEqualTo(UmbrellaStatus.RENTED);
 
+        adminService.release(DEVICE_ID);
         umbrellaService.returnUmbrella(userId, DEVICE_ID);
         assertThat(deviceService.pollLatestCommand(DEVICE_ID).type()).isEqualTo("RETURN");
     }
@@ -101,6 +104,62 @@ class AdminForceOpenCloseTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 관리자가_열거나_닫은_빈_칸은_관리_해제_전까지_대여할_수_없다(boolean open) {
+        umbrellas.saveAndFlush(new Umbrella(DEVICE_ID, UmbrellaStatus.AVAILABLE));
+        Long userId = saveUser();
+
+        if (open) adminService.open(DEVICE_ID); else adminService.close(DEVICE_ID);
+        completeNext(open ? "OPEN" : "CLOSE");
+
+        assertThatThrownBy(() -> umbrellaService.rentUmbrella(userId, DEVICE_ID))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("관리 중");
+        assertThat(umbrellaService.available().get("count")).isEqualTo(0);
+        assertThat(umbrellaService.myRental(userId).availableCount()).isZero();
+        assertThat(slot().managed()).isTrue();
+        assertThat(slot().status()).isEqualTo(UmbrellaStatus.LOCKED);
+        assertThat(slot().message()).isEqualTo("관리자가 관리 중인 칸이에요");
+
+        adminService.release(DEVICE_ID);
+
+        assertNoPendingCommands();
+        assertThat(slot().managed()).isFalse();
+        assertThat(slot().status()).isEqualTo(UmbrellaStatus.AVAILABLE);
+        umbrellaService.rentUmbrella(userId, DEVICE_ID);
+        assertThat(slotStatus()).isEqualTo(UmbrellaStatus.RENTED);
+    }
+
+    @Test
+    void 관리자가_연_대여_중인_칸은_관리_해제_전까지_반납할_수_없다() {
+        Long userId = rentAndOpen();
+
+        adminService.open(DEVICE_ID);
+        completeNext("OPEN");
+
+        assertThatThrownBy(() -> umbrellaService.returnUmbrella(userId, DEVICE_ID))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("관리 중");
+        assertThat(slot().status()).isEqualTo(UmbrellaStatus.RENTED);
+        assertThat(slot().managed()).isTrue();
+
+        adminService.release(DEVICE_ID);
+        umbrellaService.returnUmbrella(userId, DEVICE_ID);
+        assertThat(slotStatus()).isEqualTo(UmbrellaStatus.AVAILABLE);
+    }
+
+    @Test
+    void 관리_상태와_잠금은_서로를_해제하지_않는다() {
+        umbrellas.saveAndFlush(new Umbrella(DEVICE_ID, UmbrellaStatus.LOCKED));
+
+        adminService.open(DEVICE_ID);
+        adminService.release(DEVICE_ID);
+        assertThat(slotStatus()).isEqualTo(UmbrellaStatus.LOCKED);
+
+        adminService.open(DEVICE_ID);
+        adminService.lockAll(false);
+        assertThat(slot().managed()).isTrue();
+    }
+
     private void completeNext(String type) {
         PollResponse next = deviceService.pollLatestCommand(DEVICE_ID);
         assertThat(next.type()).isEqualTo(type);
@@ -115,11 +174,20 @@ class AdminForceOpenCloseTest {
         return umbrellas.findByDeviceId(DEVICE_ID).orElseThrow().getStatus();
     }
 
+    private SlotStatusResponse slot() {
+        return umbrellaService.slots(null).stream()
+                .filter(slot -> slot.deviceId().equals(DEVICE_ID)).findFirst().orElseThrow();
+    }
+
+    private Long saveUser() {
+        return users.saveAndFlush(User.builder().email("force-close@example.com").name("테스트").build()).getId();
+    }
+
     private Long rentAndOpen() {
         umbrellas.saveAndFlush(new Umbrella(DEVICE_ID, UmbrellaStatus.AVAILABLE));
-        User user = users.saveAndFlush(User.builder().email("force-close@example.com").name("테스트").build());
-        umbrellaService.rentUmbrella(user.getId(), DEVICE_ID);
+        Long userId = saveUser();
+        umbrellaService.rentUmbrella(userId, DEVICE_ID);
         completeNext("RENT");
-        return user.getId();
+        return userId;
     }
 }
