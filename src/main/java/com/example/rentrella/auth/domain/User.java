@@ -126,4 +126,8 @@ public class User {
             this.registeredAt = Instant.now();
         }
     }
+
+    public void restoreAdminRole() {
+        this.role = UserRole.ADMIN;
+    }
 }

@@ -4,6 +4,7 @@ import com.example.rentrella.auth.domain.EmailVerificationCode;
 import com.example.rentrella.auth.domain.EmailVerificationPurpose;
 import com.example.rentrella.auth.domain.RefreshToken;
 import com.example.rentrella.auth.domain.User;
+import com.example.rentrella.auth.domain.WithdrawnAdmin;
 import com.example.rentrella.auth.dto.EmailCodeRequest;
 import com.example.rentrella.auth.dto.LoginRequest;
 import com.example.rentrella.auth.dto.LogoutRequest;
@@ -16,6 +17,7 @@ import com.example.rentrella.auth.exception.AuthException;
 import com.example.rentrella.auth.repository.EmailVerificationCodeRepository;
 import com.example.rentrella.auth.repository.RefreshTokenRepository;
 import com.example.rentrella.auth.repository.UserRepository;
+import com.example.rentrella.auth.repository.WithdrawnAdminRepository;
 import com.example.rentrella.auth.security.JwtTokenProvider;
 import com.example.rentrella.auth.security.Sha256Hash;
 import io.jsonwebtoken.JwtException;
@@ -44,6 +46,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final EmailCodeSender emailCodeSender;
     private final DataGsmStudentSyncService dataGsmStudentSyncService;
+    private final WithdrawnAdminRepository withdrawnAdmins;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Value("${app.auth.email-code-validity-minutes}")
@@ -81,6 +84,12 @@ public class AuthService {
         }
 
         user.register(passwordEncoder.encode(request.password()));
+        if (request.email().equalsIgnoreCase(user.getEmail())) {
+            withdrawnAdmins.findById(WithdrawnAdmin.emailHash(request.email())).ifPresent(previousAdmin -> {
+                user.restoreAdminRole();
+                withdrawnAdmins.delete(previousAdmin);
+            });
+        }
         User savedUser = userRepository.save(user);
         return new SignupResponse(savedUser.getId(), savedUser.getEmail(), savedUser.getName());
     }
