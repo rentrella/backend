@@ -79,6 +79,30 @@ class RentedSlotLockTest {
         assertThat(slot().rentalStatus()).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 관리자가_열거나_닫은_칸도_대여한_사용자에게_잠긴_칸으로_알린다(boolean open) {
+        if (open) adminService.open(DEVICE_ID); else adminService.close(DEVICE_ID);
+
+        assertThat(umbrellaService.myRental(userId).hasRental()).isTrue();
+        assertThat(umbrellaService.myRental(userId).unavailableReason()).isEqualTo("SLOT_LOCKED");
+
+        adminService.release(DEVICE_ID);
+        assertThat(umbrellaService.myRental(userId).unavailableReason()).isNull();
+    }
+
+    @Test
+    void 잠근_칸은_관리_해제를_해도_잠금을_풀_때까지_잠긴_칸으로_알린다() {
+        adminService.lockUmbrella(DEVICE_ID, true);
+        adminService.close(DEVICE_ID);
+
+        adminService.release(DEVICE_ID);
+        assertThat(umbrellaService.myRental(userId).unavailableReason()).isEqualTo("SLOT_LOCKED");
+
+        adminService.lockUmbrella(DEVICE_ID, false);
+        assertThat(umbrellaService.myRental(userId).unavailableReason()).isNull();
+    }
+
     @Test
     void 전체_잠금은_대여_중인_칸을_반납_뒤에_잠근다() {
         adminService.lockAll(true);

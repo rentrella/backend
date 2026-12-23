@@ -10,6 +10,7 @@
 - `message`는 모든 칸에 표시할 안내 문구입니다. 잠긴 칸은 입력된 메모 또는 잠금 사유별 기본 문구를, 대여 중인 칸은 본인·타인의 대여 여부나 연체 여부에 따른 문구를 반환합니다. 대여자의 이름은 응답에 포함하지 않습니다.
 - `closing`은 칸이 자동으로 닫히기를 기다리는 중인지입니다. 기기가 `RENT` 또는 `RETURN`의 완료를 보고한 뒤, 또는 관리자가 강제로 닫은 뒤 `CLOSE` 명령의 완료를 보고하기 전까지 `true`입니다. `closesAt`은 그 `CLOSE` 명령을 기기에 전달할 수 있게 되는 시각이고, 닫히는 중이 아니면 `null`입니다. 이 시각이 지났어도 기기가 `CLOSE`의 완료를 보고하기 전까지는 `closing`이 `true`입니다. 칸 잠금 응답에도 같은 두 필드가 있습니다.
 - `managed`는 관리자가 관리 중인 칸인지입니다. 관리자가 칸을 강제로 열거나 닫으면 `true`가 되고, 관리 해제를 하기 전까지 유지됩니다. 그동안 대여와 반납은 `409 Conflict`이고, `GET /umbrella`와 `GET /umbrella/me`의 대여 가능 수에서도 빠집니다. 대여 중이 아닌 칸은 `managed`를 모르는 앱에서도 대여할 수 없도록 `status`를 `LOCKED`로 반환하고, `message`는 "관리자가 관리 중인 칸이에요"입니다.
+- 대여한 칸이 관리 중이면 그 사용자의 `GET /umbrella/me`도 잠긴 칸과 같이 `unavailableReason`을 `SLOT_LOCKED`로 반환합니다. 관리 해제를 하면(칸이 잠겨 있지 않다면) `null`로 돌아갑니다.
 - `GET /umbrella/me`: 대여 중이면 그 칸의 `closing`과 `closesAt`을 같은 기준으로 반환합니다. 대여 중이 아니면 `false`와 `null`입니다. 반납한 뒤 닫히는 중인 칸은 `GET /umbrella/slots`에서 확인합니다.
 - `POST /umbrella/slots/{deviceId}/lock`: 관리자만 `reason`과 선택 항목인 `note`를 보내 특정 칸을 잠글 수 있습니다. 대여 중인 칸도 바로 `LOCKED`가 되고 대여는 유지되지만, 잠금을 해제할 때까지 반납은 `409 Conflict`이며 대여한 사용자의 `GET /umbrella/me`는 `unavailableReason`을 `SLOT_LOCKED`로 반환합니다. 잠가도 문을 움직이는 명령은 보내지 않습니다. 일반 사용자에게는 `403 Forbidden`을 반환합니다.
 - `PATCH /admin/lock/umbrella`: 관리자가 `{ "deviceId": 1, "locked": false }`를 보내 칸 잠금을 해제합니다. 대여 중에 잠근 칸은 `RENTED`로 돌아가고, 나머지는 `AVAILABLE`이 됩니다. 전체 잠금 해제도 같습니다.

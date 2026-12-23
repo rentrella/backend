@@ -197,7 +197,9 @@ public class UmbrellaService {
                             ? MyUmbrellaStatus.OVERDUE : MyUmbrellaStatus.RENTING;
                     Long deviceId = rental.getUmbrella().getDeviceId();
                     Optional<DeviceCommand> close = pendingClose(deviceId);
-                    String reason = rental.getUmbrella().getStatus() == UmbrellaStatus.LOCKED ? "SLOT_LOCKED" : null;
+                    // 잠긴 칸과 관리자가 관리 중인 칸은 모두 반납할 수 없으므로 대여한 사용자에게 똑같이 알린다.
+                    Umbrella slot = rental.getUmbrella();
+                    String reason = slot.getStatus() == UmbrellaStatus.LOCKED || slot.isManaged() ? "SLOT_LOCKED" : null;
                     return new MyRentalResponse(true, rental.getId(), deviceId, status,
                             rentedAt, dueAt, locked, lockAvailableAt, reason, totalCount, availableCount,
                             close.isPresent(), close.map(DeviceCommand::getAvailableAt).orElse(null));
