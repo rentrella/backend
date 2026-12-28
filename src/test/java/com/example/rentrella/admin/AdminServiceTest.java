@@ -3,6 +3,9 @@ package com.example.rentrella.admin;
 import com.example.rentrella.auth.domain.User;
 import com.example.rentrella.auth.repository.UserRepository;
 import com.example.rentrella.alarm.NotificationService;
+import com.example.rentrella.device.entity.Device;
+import com.example.rentrella.umbrella.repository.RentalLogRepository;
+import com.example.rentrella.umbrella.entity.RentalStatus;
 import com.example.rentrella.device.entity.CommandStatus;
 import com.example.rentrella.device.entity.CommandType;
 import com.example.rentrella.device.entity.DeviceCommand;
@@ -36,6 +39,7 @@ class AdminServiceTest {
     @Mock UmbrellaRepository umbrellas;
     @Mock DeviceCommandRepository commands;
     @Mock RentalRepository rentals;
+    @Mock RentalLogRepository legacyLogs;
     @Mock NotificationService notifications;
     @InjectMocks AdminService service;
 
@@ -172,24 +176,71 @@ class AdminServiceTest {
         service.lockAll(true);
 
         assertThat(available.getLockReason()).isEqualTo(LockReason.ALL_LOCKED);
-        assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.RENTED);
-        // 대여 중인 칸은 반납되면 잠기도록 사유만 예약된다
-        assertThat(rented.getLockReason()).isEqualTo(LockReason.ALL_LOCKED);
-
-        rented.lock();
         assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.LOCKED);
         assertThat(rented.getLockReason()).isEqualTo(LockReason.ALL_LOCKED);
     }
 
     @Test
-    void 전체_잠금을_풀면_예약된_사유도_지운다() {
+    void 전체_해제는_기존_잠금_예약도_해제한다() {
         Umbrella rented = new Umbrella(2L, UmbrellaStatus.RENTED);
         rented.reserveLock(LockReason.ALL_LOCKED);
         given(umbrellas.findAllForUpdate()).willReturn(List.of(rented));
 
         service.lockAll(false);
 
-        assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.RENTED);
+        assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.AVAILABLE);
         assertThat(rented.getLockReason()).isNull();
+    }
+
+    @Test
+    void 대여_중인_칸을_잠갔다가_해제하면_대여를_한번만_종료하고_다시_빌릴_수_있다() {
+        User user = User.builder().name("학생").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 7L);
+        user.borrowUmbrella();
+        Umbrella slot = new Umbrella(2L, UmbrellaStatus.RENTED);
+        Rental rental = new Rental(user, slot);
+        Device device = new Device();
+        device.borrow();
+        DeviceCommand rent = new DeviceCommand(2L, CommandType.RENT, CommandStatus.PENDING);
+        DeviceCommand close = DeviceCommand.closeAt(2L, LocalDateTime.now());
+        given(umbrellas.findByDeviceIdForUpdate(2L)).willReturn(Optional.of(slot));
+        given(devices.findById(2L)).willReturn(Optional.of(device));
+        given(rentals.findByUmbrellaAndReturnedAtIsNull(slot)).willReturn(Optional.of(rental));
+        given(commands.findAllByDeviceIdAndStatus(2L, CommandStatus.PENDING)).willReturn(List.of(rent, close));
+
+        service.lockUmbrella(2L, true);
+        assertThat(slot.getStatus()).isEqualTo(UmbrellaStatus.LOCKED);
+        assertThat(rental.getReturnedAt()).isNull();
+        assertThat(user.isHasBorrowedUmbrella()).isTrue();
+
+        service.lockUmbrella(2L, false);
+        service.lockUmbrella(2L, false);
+        assertThat(rental.getReturnedAt()).isNotNull();
+        assertThat(user.isHasBorrowedUmbrella()).isFalse();
+        assertThat(device.isAvailable()).isTrue();
+        assertThat(slot.getStatus()).isEqualTo(UmbrellaStatus.AVAILABLE);
+        assertThat(rent.getStatus()).isEqualTo(CommandStatus.CANCELLED);
+        assertThat(close.getStatus()).isEqualTo(CommandStatus.PENDING);
+        verify(legacyLogs).save(org.mockito.ArgumentMatchers.argThat(log ->
+                log.getStatus() == RentalStatus.RETURN && log.getUserId().equals(7L) && log.getDeviceId().equals(2L)));
+    }
+
+    @Test
+    void 전체_해제는_잠긴_칸의_대여만_종료한다() {
+        Umbrella rented = new Umbrella(2L, UmbrellaStatus.RENTED);
+        Umbrella other = new Umbrella(3L, UmbrellaStatus.RENTED);
+        Rental rental = new Rental(User.builder().name("학생").build(), rented);
+        given(umbrellas.findAllForUpdate()).willReturn(List.of(rented));
+        given(rentals.findByUmbrellaAndReturnedAtIsNull(rented)).willReturn(Optional.of(rental));
+
+        service.lockAll(true);
+        assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.LOCKED);
+        assertThat(rented.getLockReason()).isEqualTo(LockReason.ALL_LOCKED);
+        given(umbrellas.findAllForUpdate()).willReturn(List.of(rented, other));
+        service.lockAll(false);
+
+        assertThat(rental.getReturnedAt()).isNotNull();
+        assertThat(rented.getStatus()).isEqualTo(UmbrellaStatus.AVAILABLE);
+        assertThat(other.getStatus()).isEqualTo(UmbrellaStatus.RENTED);
     }
 }

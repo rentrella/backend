@@ -157,7 +157,7 @@ public class UmbrellaService {
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
         requireNotManaged(umbrella);
         if (umbrella.getStatus() == UmbrellaStatus.LOCKED) {
-            throw new IllegalStateException("관리자가 잠근 칸입니다. 잠금이 해제된 뒤 반납해 주세요.");
+            throw new IllegalStateException("칸이 잠겨 있습니다. 관리자가 잠금을 해제하면 반납 처리됩니다.");
         }
         // 대여로 칸이 열려 있는 동안(RENT 명령 대기 또는 자동 닫힘 CLOSE 대기)에는 반납을 받지 않는다.
         // 이 시간에 반납하면 닫기 예약이 취소되고 대여가 바로 끝나 버린다.

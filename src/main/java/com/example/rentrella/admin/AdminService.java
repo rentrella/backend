@@ -14,6 +14,8 @@ import org.springframework.data.domain.Sort;
 import com.example.rentrella.inquiry.InquiryService;
 import com.example.rentrella.inquiry.InquiryResponse;
 import com.example.rentrella.umbrella.entity.LockReason;
+import com.example.rentrella.umbrella.entity.RentalLog;
+import com.example.rentrella.umbrella.entity.RentalStatus;
 import com.example.rentrella.umbrella.entity.Umbrella;
 import com.example.rentrella.umbrella.entity.UmbrellaStatus;
 import com.example.rentrella.umbrella.repository.RentalRepository;
@@ -111,25 +113,50 @@ public class AdminService {
 
     /**
      * reason을 생략하고 잠그면 ETC로 저장한다. 잠금 해제 시 사유와 메모는 비운다.
-     * 대여 중인 칸도 바로 잠그며, 대여는 유지되고 해제하면 대여 중으로 돌아간다.
+     * 대여 중인 칸도 즉시 잠그며, 잠금을 해제할 때 진행 중인 대여를 반납 처리한다.
      */
     @Transactional
     public void lockUmbrella(Long deviceId, boolean locked, LockReason reason, String note) {
         Umbrella umbrella = umbrellas.findByDeviceIdForUpdate(deviceId)
                 .orElseThrow(() -> new IllegalArgumentException("우산 칸을 찾을 수 없습니다."));
-        if (locked) umbrella.lock(reason == null ? LockReason.ETC : reason, note);
-        else umbrella.unlock(rentals.existsByUmbrellaDeviceIdAndReturnedAtIsNull(deviceId));
-        devices.findById(deviceId).ifPresent(device -> device.setLocked(locked));
+        if (locked) {
+            umbrella.lock(reason == null ? LockReason.ETC : reason, note);
+            devices.findById(deviceId).ifPresent(device -> device.setLocked(true));
+        } else {
+            unlockSlot(umbrella);
+        }
     }
 
     @Transactional
     public void lockAll(boolean locked) {
         for (Umbrella umbrella : umbrellas.findAllForUpdate()) {
-            if (locked && umbrella.getStatus() == UmbrellaStatus.AVAILABLE) umbrella.lock(LockReason.ALL_LOCKED, null);
-            if (locked && umbrella.getStatus() == UmbrellaStatus.RENTED) umbrella.reserveLock(LockReason.ALL_LOCKED);
-            if (!locked) umbrella.unlock(rentals.existsByUmbrellaDeviceIdAndReturnedAtIsNull(umbrella.getDeviceId()));
-            devices.findById(umbrella.getDeviceId()).ifPresent(device -> device.setLocked(locked));
+            if (!locked) {
+                unlockSlot(umbrella);
+            } else if (umbrella.getStatus() != UmbrellaStatus.LOCKED) {
+                umbrella.lock(LockReason.ALL_LOCKED, null);
+                devices.findById(umbrella.getDeviceId()).ifPresent(device -> device.setLocked(true));
+            }
         }
+    }
+
+    private void unlockSlot(Umbrella umbrella) {
+        // 기존 전체 잠금으로 반납 후 잠금이 예약된 칸도 해제 대상이다.
+        if (umbrella.getStatus() != UmbrellaStatus.LOCKED && umbrella.getLockReason() == null) return;
+
+        Long deviceId = umbrella.getDeviceId();
+        rentals.findByUmbrellaAndReturnedAtIsNull(umbrella).ifPresent(rental -> {
+            rental.complete();
+            rental.getUser().returnUmbrella();
+            legacyLogs.save(new RentalLog(rental.getUser().getId(), deviceId, RentalStatus.RETURN));
+        });
+        commands.findAllByDeviceIdAndStatus(deviceId, CommandStatus.PENDING).stream()
+                .filter(command -> command.getType() == CommandType.RENT)
+                .forEach(DeviceCommand::cancel);
+        devices.findById(deviceId).ifPresent(device -> {
+            device.returnUmbrella();
+            device.setLocked(false);
+        });
+        umbrella.makeAvailable();
     }
 
     @Transactional
