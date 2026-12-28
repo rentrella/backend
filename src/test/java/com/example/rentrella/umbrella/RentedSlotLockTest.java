@@ -60,23 +60,23 @@ class RentedSlotLockTest {
         assertThat(umbrellaService.myRental(userId).hasRental()).isTrue();
         assertThat(umbrellaService.myRental(userId).unavailableReason()).isEqualTo("SLOT_LOCKED");
         assertThatThrownBy(() -> umbrellaService.returnUmbrella(userId, DEVICE_ID))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("잠근 칸");
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("반납 처리");
         assertThat(deviceService.pollLatestCommand(DEVICE_ID)).isEqualTo(PollResponse.none());
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void 잠금을_풀면_대여_중으로_돌아가_반납할_수_있다(boolean all) {
+    void 잠금을_풀면_반납_처리되고_같은_학생이_다시_빌릴_수_있다(boolean all) {
         adminService.lockUmbrella(DEVICE_ID, true);
-        assertThat(slot().status()).isEqualTo(UmbrellaStatus.LOCKED);
-
         if (all) adminService.lockAll(false); else adminService.lockUmbrella(DEVICE_ID, false);
 
-        assertThat(slot().status()).isEqualTo(UmbrellaStatus.RENTED);
-        assertThat(umbrellaService.myRental(userId).unavailableReason()).isNull();
-        umbrellaService.returnUmbrella(userId, DEVICE_ID);
+        assertThat(umbrellaService.myRental(userId).hasRental()).isFalse();
         assertThat(slot().status()).isEqualTo(UmbrellaStatus.AVAILABLE);
         assertThat(slot().rentalStatus()).isNull();
+        umbrellaService.rentUmbrella(userId, DEVICE_ID);
+        adminService.lockUmbrella(DEVICE_ID, false);
+        assertThat(umbrellaService.myRental(userId).hasRental()).isTrue();
+        assertThat(deviceService.pollLatestCommand(DEVICE_ID).type()).isEqualTo("RENT");
     }
 
     @ParameterizedTest
@@ -104,9 +104,13 @@ class RentedSlotLockTest {
     }
 
     @Test
-    void 전체_잠금은_대여_중인_칸을_반납_뒤에_잠근다() {
+    void 전체_잠금과_해제로_대여를_종료한다() {
         adminService.lockAll(true);
-        assertThat(slot().status()).isEqualTo(UmbrellaStatus.RENTED);
+        assertThat(slot().status()).isEqualTo(UmbrellaStatus.LOCKED);
+        assertThat(umbrellaService.myRental(userId).hasRental()).isTrue();
+        adminService.lockAll(false);
+        assertThat(umbrellaService.myRental(userId).hasRental()).isFalse();
+        assertThat(slot().status()).isEqualTo(UmbrellaStatus.AVAILABLE);
     }
 
     private SlotStatusResponse slot() {

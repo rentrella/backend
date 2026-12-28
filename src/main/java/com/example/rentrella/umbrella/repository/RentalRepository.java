@@ -1,6 +1,7 @@
 package com.example.rentrella.umbrella.repository;
 
 import com.example.rentrella.umbrella.entity.Rental;
+import com.example.rentrella.umbrella.entity.Umbrella;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -12,7 +13,10 @@ import java.util.Optional;
 public interface RentalRepository extends JpaRepository<Rental, Long> {
     Optional<Rental> findByUserIdAndReturnedAtIsNull(Long userId);
     boolean existsByUserIdAndReturnedAtIsNull(Long userId);
-    boolean existsByUmbrellaDeviceIdAndReturnedAtIsNull(Long deviceId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Rental> findByUmbrellaAndReturnedAtIsNull(Umbrella umbrella);
+
     List<Rental> findByReturnedAtIsNullAndRentedAtBefore(LocalDateTime cutoff);
     List<Rental> findAllByOrderByRentedAtDesc();
     long countByUserId(Long userId);

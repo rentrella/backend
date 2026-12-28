@@ -92,13 +92,4 @@ public class Umbrella {
         this.lockReason = reason;
         this.lockNote = note;
     }
-
-    /** @param rented 반납되지 않은 대여가 있는 칸인지. 대여 중에 잠근 칸은 잠금을 풀면 대여 중으로 돌아간다. */
-    public void unlock(boolean rented) {
-        if (this.status == UmbrellaStatus.LOCKED) {
-            this.status = rented ? UmbrellaStatus.RENTED : UmbrellaStatus.AVAILABLE;
-        }
-        this.lockReason = null;
-        this.lockNote = null;
-    }
 }
