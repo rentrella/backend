@@ -32,12 +32,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
 public class UmbrellaService {
+    /** 대여·반납으로 칸을 여는 명령. 대기 중이면 그 칸은 열리는 중이다. 관리자 열기(OPEN)는 포함하지 않는다. */
+    private static final List<String> OPENING_TYPES = List.of(CommandType.RENT.name(), CommandType.RETURN.name());
+
     private final UmbrellaRepository umbrellaRepository;
     private final RentalRepository rentalRepository;
     private final UserRepository userRepository;
@@ -63,10 +68,12 @@ public class UmbrellaService {
                     .forEach(rental -> activeRentals.putIfAbsent(rental.getDeviceId(), rental));
         }
         LocalDateTime overdueCutoff = LocalDateTime.now().minusWeeks(1);
+        Set<Long> opening = openingDeviceIds();
         Map<Long, LocalDateTime> closing = pendingCloseTimes();
         return slots.stream()
                 .map(slot -> SlotStatusResponse.of(slot, slotRentalStatus(
                         slot, activeRentals.get(slot.getDeviceId()), viewerId, overdueCutoff),
+                        opening.contains(slot.getDeviceId()),
                         closing.containsKey(slot.getDeviceId()), closing.get(slot.getDeviceId())))
                 .sorted(java.util.Comparator.comparing(SlotStatusResponse::deviceId))
                 .toList();
@@ -111,7 +118,8 @@ public class UmbrellaService {
         ActiveSlotRental rental = rentalRepository.findActiveSlotRentals().stream()
                 .filter(active -> active.getDeviceId().equals(deviceId)).findFirst().orElse(null);
         return SlotStatusResponse.of(umbrella,
-                slotRentalStatus(umbrella, rental, adminId, LocalDateTime.now().minusWeeks(1)), close.isPresent(),
+                slotRentalStatus(umbrella, rental, adminId, LocalDateTime.now().minusWeeks(1)),
+                isOpening(deviceId), close.isPresent(),
                 close.map(DeviceCommand::getAvailableAt).orElse(null));
     }
 
@@ -163,7 +171,11 @@ public class UmbrellaService {
         // 이 시간에 반납하면 닫기 예약이 취소되고 대여가 바로 끝나 버린다.
         if (deviceCommandRepository.existsByDeviceIdAndStatusAndTypeIn(deviceId, CommandStatus.PENDING,
                 List.of(CommandType.RENT.name(), CommandType.CLOSE.name()))) {
-            throw new IllegalStateException("우산 칸이 닫힌 뒤에 반납할 수 있습니다.");
+            boolean opening = deviceCommandRepository.findFirstByDeviceIdAndStatusAndTypeOrderByIdAsc(
+                    deviceId, CommandStatus.PENDING, CommandType.RENT.name()).isPresent();
+            throw new IllegalStateException(opening
+                    ? "우산 칸이 열리는 중입니다. 칸이 닫힌 뒤에 반납할 수 있습니다."
+                    : "우산 칸이 닫힌 뒤에 반납할 수 있습니다.");
         }
         rental.complete();
         boolean deviceLocked = deviceRepository.findById(deviceId).map(device -> {
@@ -202,7 +214,7 @@ public class UmbrellaService {
                     String reason = slot.getStatus() == UmbrellaStatus.LOCKED || slot.isManaged() ? "SLOT_LOCKED" : null;
                     return new MyRentalResponse(true, rental.getId(), deviceId, status,
                             rentedAt, dueAt, locked, lockAvailableAt, reason, totalCount, availableCount,
-                            close.isPresent(), close.map(DeviceCommand::getAvailableAt).orElse(null));
+                            isOpening(deviceId), close.isPresent(), close.map(DeviceCommand::getAvailableAt).orElse(null));
                 })
                 .orElseGet(() -> {
                     MyUmbrellaStatus status = locked || availableCount == 0
@@ -210,8 +222,20 @@ public class UmbrellaService {
                     String reason = locked ? "USER_LOCKED"
                             : availableCount == 0 ? "NO_AVAILABLE_UMBRELLA" : null;
                     return new MyRentalResponse(false, null, null, status, null, null,
-                            locked, lockAvailableAt, reason, totalCount, availableCount, false, null);
+                            locked, lockAvailableAt, reason, totalCount, availableCount, false, false, null);
                 });
+    }
+
+    /** 대여·반납 명령이 대기 중인 칸. 기기가 칸을 열었다고 보고하기 전까지 열리는 중으로 본다. */
+    private Set<Long> openingDeviceIds() {
+        return deviceCommandRepository.findAllByStatusAndTypeIn(CommandStatus.PENDING, OPENING_TYPES).stream()
+                .map(DeviceCommand::getDeviceId).collect(Collectors.toSet());
+    }
+
+    /** 해당 칸이 열리는 중인지. 기준은 {@link #openingDeviceIds()}와 같다. */
+    private boolean isOpening(Long deviceId) {
+        return deviceCommandRepository.existsByDeviceIdAndStatusAndTypeIn(
+                deviceId, CommandStatus.PENDING, OPENING_TYPES);
     }
 
     /**
