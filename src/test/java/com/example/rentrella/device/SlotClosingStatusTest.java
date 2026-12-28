@@ -24,8 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 대여·반납으로 열린 칸이 자동으로 닫히기를 기다리는 동안 칸 상태에 closing과 closesAt이 표시되는지. */
+/** 대여·반납한 칸이 열리기를 기다리는 동안 opening이, 열린 칸이 닫히기를 기다리는 동안 closing과 closesAt이 표시되는지. */
 @SpringBootTest(properties = "app.device.auto-close-seconds=60")
 @Transactional
 class SlotClosingStatusTest {
@@ -56,6 +57,51 @@ class SlotClosingStatusTest {
         assertNotClosing(slot(DEVICE_ID));
         assertThat(umbrellaService.myRental(userId).closing()).isFalse();
         assertThat(umbrellaService.myRental(userId).closesAt()).isNull();
+    }
+
+    @Test
+    void 대여하면_기기가_열었다고_보고할_때까지_열리는_중이다() {
+        umbrellaService.rentUmbrella(userId, DEVICE_ID);
+        assertOpening(true);
+        assertThat(slot(OTHER_DEVICE_ID).opening()).isFalse();
+        assertThatThrownBy(() -> umbrellaService.returnUmbrella(userId, DEVICE_ID))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("우산 칸이 열리는 중입니다. 칸이 닫힌 뒤에 반납할 수 있습니다.");
+
+        completeNext(CommandType.RENT);
+        assertOpening(false);
+        assertThat(slot(DEVICE_ID).closing()).isTrue();
+        assertThatThrownBy(() -> umbrellaService.returnUmbrella(userId, DEVICE_ID))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("우산 칸이 닫힌 뒤에 반납할 수 있습니다.");
+
+        deviceService.completeCommand(pendingClose().getId());
+        assertOpening(false);
+        assertNotClosing(slot(DEVICE_ID));
+    }
+
+    @Test
+    void 반납한_칸도_기기가_열었다고_보고할_때까지_열리는_중이다() {
+        rentAndClose();
+        umbrellaService.returnUmbrella(userId, DEVICE_ID);
+
+        assertThat(slot(DEVICE_ID).opening()).isTrue();
+        assertThat(umbrellaService.myRental(userId).opening()).isFalse();
+
+        completeNext(CommandType.RETURN);
+        assertThat(slot(DEVICE_ID).opening()).isFalse();
+    }
+
+    @Test
+    void 기기가_답이_없는_칸은_관리자가_열고_관리를_해제하면_반납할_수_있다() {
+        umbrellaService.rentUmbrella(userId, DEVICE_ID);
+
+        adminService.open(DEVICE_ID);
+        assertOpening(false);
+
+        adminService.release(DEVICE_ID);
+        umbrellaService.returnUmbrella(userId, DEVICE_ID);
+        assertThat(umbrellaService.myRental(userId).hasRental()).isFalse();
     }
 
     @Test
@@ -157,6 +203,11 @@ class SlotClosingStatusTest {
         return umbrellaService.slots(userId).stream()
                 .filter(slot -> slot.deviceId() == deviceId)
                 .findFirst().orElseThrow();
+    }
+
+    private void assertOpening(boolean opening) {
+        assertThat(slot(DEVICE_ID).opening()).isEqualTo(opening);
+        assertThat(umbrellaService.myRental(userId).opening()).isEqualTo(opening);
     }
 
     private static void assertNotClosing(SlotStatusResponse slot) {
